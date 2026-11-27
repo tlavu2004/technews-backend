@@ -1,6 +1,6 @@
 # TechNews Backend
 
-Backend NestJS sử dụng Express adapter và MongoDB/Mongoose. Xem [hướng dẫn chạy phase 1, danh sách endpoint và kết quả kiểm thử](PHASE-1.md).
+The backend uses NestJS with the Express adapter and MongoDB/Mongoose. See the [migration guide, endpoint inventory, and verification results](docs/migrations/nestjs-backend.md).
 
 # Cấu trúc cơ sở dữ liệu TechNews
 
@@ -258,7 +258,7 @@ Gửi thông báo đến người dùng dựa trên các tương tác cụ thể
 
 ## Câu lệnh cần chạy
 
-Xem cách chạy Docker MongoDB, backend và migration trong [bàn giao phase 1](PHASE-1.md#chạy-cục-bộ).
+See [local setup](docs/migrations/nestjs-backend.md#local-setup) for Docker MongoDB, backend startup, and the seed migration.
 
 ## Các lưu ý khi triển khai cơ sở dữ liệu
 

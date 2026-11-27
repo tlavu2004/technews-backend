@@ -1,0 +1,74 @@
+# NestJS backend migration
+
+The backend uses NestJS, TypeScript, the Express adapter, and MongoDB with Mongoose. Controllers define the HTTP contract, services handle application logic, guards enforce access rules, and an interceptor handles Multer and Cloudinary uploads.
+
+## Local setup
+
+Use Node.js 22 or later and Docker with Compose. Run these commands in PowerShell from the backend repository.
+
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run db:up
+```
+
+Set `JWT_SECRET` in `.env` before starting the backend. Set the three `CLOUDINARY_*` variables for live uploads and `GMAIL_USER` and `GMAIL_PASS` to send password-reset codes.
+
+```powershell
+npm run dev
+```
+
+To run the compiled backend, use `npm run build` followed by `npm start`.
+
+The default API base URL is `http://localhost:4000/api`. Compose binds MongoDB to loopback and uses a single-node replica set to support post transactions. To change the host port, set `MONGO_LOCAL_PORT` and update `MONGODB_URI` in `.env`. Run `npm run db:down` to stop MongoDB while retaining the `mongo-data` volume.
+
+For sample data, run `npm run migrate:up` against a new development database before starting the backend. Use `npm run migrate:status` to check the existing changelog. The seed migration creates indexes for posts, categories, tags, and the legacy `accounts` collection. Mongoose retains the existing collection names and schema indexes, including unique indexes for `users.email` and `users.username`.
+
+## Endpoint inventory
+
+All 48 HTTP methods and paths were checked against the original Express router. Every path below uses the `/api` prefix.
+
+| Module | HTTP methods and paths |
+| --- | --- |
+| Auth · 5 | `POST /auth/signup` · `POST /auth/signin` · `POST /auth/forgot-password` · `POST /auth/reset-password` · `GET /auth/check-token` |
+| Categories · 4 | `GET /categories` · `POST /categories` · `PUT /categories/:id` · `DELETE /categories/:id` |
+| Comments · 4 | `GET /comments` · `POST /comments` · `PUT /comments/:id` · `DELETE /comments/:id` |
+| Notifications · 2 | `POST /notifications` · `GET /notifications/:userId` |
+| Posts · 18 | `GET /posts` · `POST /posts` · `DELETE /posts` · `POST /posts/search` · `POST /posts/uploads` · `GET /posts/pending` · `GET /posts/metrics` · `GET /posts/:id` · `PUT /posts/:id` · `DELETE /posts/:id` · `GET /posts/:id/comments` · `PATCH /posts/:id/view` · `PATCH /posts/:id/upvote` · `PATCH /posts/:id/downvote` · `PATCH /posts/:id/bookmark` · `PATCH /posts/:id/status` · `POST /posts/:id/approve` · `POST /posts/:id/reject` |
+| Tags · 4 | `GET /tags` · `POST /tags` · `PUT /tags/:id` · `DELETE /tags/:id` |
+| Users · 11 | `GET /users/statistics` · `GET /users/statistics/registrations` · `GET /users/statistics/posts` · `GET /users/manage-accounts` · `GET /users/:id` · `PUT /users/:id` · `DELETE /users/:id` · `POST /users/:id/follow` · `PATCH /users/:id/toggle-ban` · `PATCH /users/:id/toggle-role` · `POST /users/upload` |
+
+## API compatibility
+
+- Existing handlers retain their status codes and response keys except for the changes listed here. The API retains Mongoose `_id`, the JWT `id` claim, the `Authorization: Bearer <token>` header, CORS, and authentication error responses.
+- The static `GET /posts/pending` and `GET /posts/metrics` handlers now respond directly. The legacy parameter route intercepted these requests and returned 404. The currently pushed implementation exposes both routes publicly, filters `pending` by `APPROVED`, and returns `success: false` with the metrics counters. Final behavior is a backend acceptance item below.
+- Multipart fields are `image` for `POST /posts/uploads`, `upload` for `POST /users/upload`, and `thumbnail` for `POST /posts` and `PUT /posts/:id`. Standalone uploads return `{ success: true, url }`. A new thumbnail sent to the PUT endpoint now updates the post.
+- Protected upload routes check authorization before processing multipart. Upload errors return JSON with `success` and `message`. Unsupported MIME types return 400. Other Multer and Cloudinary failures return 500.
+- User JSON omits `passwordHash`. Password reset requests with a missing verification code return HTTP 400 and `Invalid verification code`. Unknown routes and malformed JSON use the NestJS error format.
+
+## Verification
+
+| Check | Result |
+| --- | --- |
+| Backend TypeScript build | Passed. |
+| HTTP integration suite with Docker MongoDB | 4/4 passed. Covers sign-in and JWT, all three multipart fields, transactional post creation, image replacement, search, post details, view count, voting, bookmarking, author and role checks, and static routing. |
+| Seed migration on a separate database | Applied and confirmed in the changelog. Seeded 6 users, 10 categories, 20 tags, 15 posts, and 3 comments. |
+| Frontend Vite build and Chrome smoke test | Passed sign-in, search filtering, viewing a post, avatar upload, and blocking a USER from admin statistics. |
+
+The HTTP suite creates and removes its own local test database. Set `MONGO_LOCAL_PORT` in the shell if MongoDB uses a custom port. The HTTP suite and browser smoke test exercise multipart requests with a stubbed Cloudinary SDK response. Live Cloudinary upload and Gmail delivery still require verification with development credentials.
+
+## Backend acceptance before frontend work
+
+These items belong to the backend phase. The migration and smoke tests above do not close them.
+
+- **Access rules and static routes.** Define and test permissions for pending posts, metrics, moderation and deletion, category and tag mutations, profile and comment mutations, account management, and notifications by recipient. Define the pending filter and the metrics success payload.
+- **Post behavior and media cleanup.** Define post visibility, deletion and reaction rules, and the response and stored reason for moderation. Specify cleanup when an upload succeeds and the database write fails.
+- **Comment consistency.** Use the `postId` relationship to reconcile comment deletion, post counters, and notifications. The legacy deletion path queries `comments` and references `commentsID`, neither of which belongs to the current post schema.
+- **Password reset and database rollback.** Define code expiry, attempt limits, and storage for multiple instances. Resolve the duplicate `posts` drop in the legacy rollback and document the role of the legacy `accounts` collection.
+- **Runtime dependencies.** The migration audit reported 19 runtime dependency advisories, including 3 critical. Resolve and verify runtime dependency risk before production.
+
+## Frontend handoff
+
+- Exercise post creation and editing, thumbnail replacement and retention, and avatar upload against the development Cloudinary account.
+- Verify moderation and statistics screens with ADMIN and MANAGER accounts after the backend access rules are finalized.
+- Edit Profile calls `POST /api/users/reset-password`, which has no corresponding backend route. Forgot Password uses `POST /api/auth/reset-password`. Align Edit Profile with the backend contract once the signed-in password change flow is defined.
