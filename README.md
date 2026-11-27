@@ -1,3 +1,7 @@
+# TechNews Backend
+
+Backend NestJS sử dụng Express adapter và MongoDB/Mongoose. Xem [hướng dẫn chạy phase 1, danh sách endpoint và kết quả kiểm thử](PHASE-1.md).
+
 # Cấu trúc cơ sở dữ liệu TechNews
 
 ## Mục lục
@@ -254,42 +258,7 @@ Gửi thông báo đến người dùng dựa trên các tương tác cụ thể
 
 ## Câu lệnh cần chạy
 
-1. Cài đặt **migrate-mongo**:
-```bash
-npm install migrate-mongo --save-dev
-```
-
-2. Khởi tạo thư mục **migrate-mongo**:
-```bash
-npx migrate-mongo init
-```
-
-3. Cài đặt **dotenv**:
-```bash
-npm install dotenv --save
-```
-
-4. Tạo tệp migration mới:
-```bash
-npx migrate-mongo create create-core-collections
-```
-
-5. Chạy migration:
-```bash
-npx migrate-mongo up -f src\config\migrate-mongo-config.js
-```
-
-6. Hoàn tác migration (nếu cần):
-```bash
-npx migrate-mongo down -f src\config\migrate-mongo-config.js
-```
-
-7. Cài đặt **cloudinary**:
-```bash
-npm install cloudinary
-```
-
----
+Xem cách chạy Docker MongoDB, backend và migration trong [bàn giao phase 1](PHASE-1.md#chạy-cục-bộ).
 
 ## Các lưu ý khi triển khai cơ sở dữ liệu
 

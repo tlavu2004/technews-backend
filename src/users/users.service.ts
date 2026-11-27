@@ -1,0 +1,386 @@
+import type { Types } from 'mongoose';
+import { Injectable } from '@nestjs/common';
+import { reply, QueryParams, RouteParams, InputBody, AuthenticatedUser } from '../common/http.js';
+import User from "../models/userModel.js";
+import Post from "../models/postModel.js";
+import Category from "../models/categoryModel.js";
+import Tag from "../models/tagModel.js";
+
+@Injectable()
+export class UsersService {
+  async getUsers(query: QueryParams) {
+    try {
+      const page = parseInt(query.page) || 1;
+      const limit = parseInt(query.limit) || 10;
+      const search = query.search || '';
+
+      // Tạo query tìm kiếm
+      const searchQuery = {
+        $or: [
+          { username: { $regex: search, $options: 'i' } },
+          { email: { $regex: search, $options: 'i' } },
+          { 'profile.name': { $regex: search, $options: 'i' } }
+        ]
+      };
+
+      // Đếm tổng số items
+      const totalItems = await User.countDocuments(searchQuery);
+
+      // Tính toán skip và lấy data
+      const skip = (page - 1) * limit;
+      const users = await User.find(searchQuery)
+        .sort({ username: 1 })
+        .skip(skip)
+        .limit(limit)
+        .select('-passwordHash');
+
+      // Tính tổng số trang
+      const totalPages = Math.ceil(totalItems / limit);
+
+      return reply(200, {
+        success: true,
+        data: users,
+        pagination: {
+          currentPage: page,
+          totalPages,
+          totalItems,
+          limit
+        }
+      });
+
+    } catch (error) {
+      console.error('Error in getUsers:', error);
+      return reply(500, {
+        success: false,
+        message: 'Error loading accounts'
+      });
+    }
+  }
+
+  async getUserById(params: RouteParams) {
+    const { id } = params;
+
+    try {
+      const user = await User.findById(id);
+      if (!user) {
+        return reply(404, { success: false, message: 'User not found' });
+      }
+      return reply(200, { success: true, data: user });
+    } catch (error) {
+      console.error(error);
+      return reply(500, { success: false, message: 'Server Error' });
+    }
+  }
+
+  async updateUser(params: RouteParams, body: InputBody) {
+    const { id } = params;
+    const { username, email, profile } = body;
+
+    try {
+      const updatedUser = await User.findByIdAndUpdate(id, { username, email, profile }, { new: true });
+      return reply(200, { success: true, data: updatedUser });
+    } catch (error) {
+      console.error(error);
+      return reply(500, { success: false, message: 'Server Error' });
+    }
+  }
+
+  async deleteUser(params: RouteParams) {
+    const { id } = params;
+
+    try {
+      await User.findByIdAndDelete(id);
+      return reply(200, { success: true, message: 'User deleted' });
+    } catch (error) {
+      console.error(error);
+      return reply(500, { success: false, message: 'Server Error' });
+    }
+  }
+
+  async toggleFollow(params: RouteParams, user: AuthenticatedUser) {
+    const { id } = params; // ID of the user to follow/unfollow
+    const userId = user.id; // ID of the current user
+
+    try {
+      const userToFollow = await User.findById(id);
+      const currentUser = await User.findById(userId);
+
+      if (!userToFollow || !currentUser) {
+        return reply(404, { success: false, message: 'User not found' });
+      }
+
+      const isFollowing = currentUser.following.some((followedId) => followedId.equals(userToFollow._id));
+
+      if (isFollowing) {
+        (userToFollow.followers as Types.Array<Types.ObjectId>).pull(currentUser._id);
+        (currentUser.following as Types.Array<Types.ObjectId>).pull(userToFollow._id);
+      } else {
+        userToFollow.followers.push(currentUser._id);
+        currentUser.following.push(userToFollow._id);
+      }
+
+      await userToFollow.save();
+      await currentUser.save();
+
+      return reply(200, { success: true, message: isFollowing ? 'User unfollowed successfully' : 'User followed successfully' });
+    } catch (error) {
+      console.error(error);
+      return reply(500, { success: false, message: 'Server Error' });
+    }
+  }
+
+  async toggleBanUser(params: RouteParams) {
+    try {
+
+      const user = await User.findById(params.id);
+      if (!user) {
+        return reply(404, { success: false, message: 'User not found' });
+      }
+
+      // Kiểm tra không cho phép ban ADMIN
+      if (user.role === 'ADMIN') {
+        return reply(403, {
+          success: false,
+          message: 'Cannot ban admin users'
+        });
+      }
+
+      // Toggle trạng thái và lưu vào database
+      user.isBanned = !user.isBanned;
+      user.updatedAt = new Date();
+      await user.save();
+
+      return reply(200, {
+        success: true,
+        message: user.isBanned ? 'User has been banned' : 'User has been unbanned',
+        isBanned: user.isBanned
+      });
+    } catch (error) {
+      console.error('Server error:', error);
+      return reply(500, { success: false, message: 'Server Error' });
+    }
+  }
+
+  async toggleRole(params: RouteParams) {
+    try {
+      const user = await User.findById(params.id);
+
+      if (!user) {
+        return reply(404, {
+          success: false,
+          message: 'User not found'
+        });
+      }
+
+      // Không cho phép thay đổi role của ADMIN
+      if (user.role === 'ADMIN') {
+        return reply(403, {
+          success: false,
+          message: 'Cannot change role of an admin'
+        });
+      }
+
+      // Chỉ toggle giữa USER và MANAGER
+      const newRole = user.role === 'USER' ? 'MANAGER' : 'USER';
+      await User.findByIdAndUpdate(user._id, { role: newRole });
+
+      return reply(200, {
+        success: true,
+        message: `User has been ${newRole === 'MANAGER' ? 'promoted to Manager' : 'demoted to User'}`,
+        user: { ...user.toJSON(), role: newRole }
+      });
+    } catch (error) {
+      console.error('Error in toggleRole:', error);
+      return reply(500, {
+        success: false,
+        message: 'Error updating role'
+      });
+    }
+  }
+
+  async getStatistics() {
+      try {
+            try {
+              const totalUsers = await User.countDocuments();
+
+              const totalPosts = await Post.countDocuments();
+
+              const totalCategories = await Category.countDocuments();
+
+              const totalTags = await Tag.countDocuments();
+
+              const adminCount = await User.countDocuments({ role: 'ADMIN' });
+              const managerCount = await User.countDocuments({ role: 'MANAGER' });
+              const userCount = await User.countDocuments({ role: 'USER' });
+              const bannedCount = await User.countDocuments({ isBanned: true });
+
+              const approvedCount = await Post.countDocuments({ status: 'APPROVED' });
+              const pendingCount = await Post.countDocuments({ status: 'PENDING' });
+              const rejectedCount = await Post.countDocuments({ status: 'REJECTED' });
+
+              const stats = {
+                  totalUsers,
+                  totalPosts,
+                  totalCategories,
+                  totalTags,
+                  userStats: {
+                      admin: adminCount,
+                      manager: managerCount,
+                      user: userCount,
+                      banned: bannedCount
+                  },
+                  postStats: {
+                      approved: approvedCount,
+                      pending: pendingCount,
+                      rejected: rejectedCount
+                  }
+              };
+
+
+              return reply(200, {
+                  success: true,
+                  data: stats
+              });
+
+          } catch (dbError) {
+              console.error('Database Error:', dbError);  // Debug log
+              throw new Error(`Database operation failed: ${dbError.message}`);
+          }
+
+      } catch (error) {
+          console.error('Error in getStatistics:', error);
+          return reply(500, {
+              success: false,
+              message: 'Error fetching statistics',
+              error: error.message
+          });
+      }
+  }
+
+  async getRegistrationStats(query: QueryParams) {
+    try {
+      const { range } = query;
+      let startDate = new Date();
+      let endDate = new Date();
+
+      // Thiết lập khoảng thời gian
+      switch (range) {
+        case 'week':
+          startDate.setDate(startDate.getDate() - 7);
+          break;
+        case 'month':
+          startDate.setMonth(startDate.getMonth() - 1);
+          break;
+        case 'year':
+          startDate.setFullYear(startDate.getFullYear() - 1);
+          break;
+        default:
+          startDate.setDate(startDate.getDate() - 7);
+      }
+
+      // Lấy dữ liệu từ database
+      const users = await User.find({
+        createdAt: {
+          $gte: startDate,
+          $lte: endDate
+        }
+      }).select('createdAt');
+
+      // Tạo map đếm số đăng ký theo ngày
+      const registrationMap = {};
+      users.forEach(user => {
+        const dateStr = user.createdAt.toISOString().split('T')[0];
+        registrationMap[dateStr] = (registrationMap[dateStr] || 0) + 1;
+      });
+
+      // Tạo mảng đầy đủ các ngày
+      const registrations = [];
+      const currentDate = new Date(startDate);
+
+      while (currentDate <= endDate) {
+        const dateStr = currentDate.toISOString().split('T')[0];
+        registrations.push({
+          date: dateStr,
+          count: registrationMap[dateStr] || 0
+        });
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+
+
+      return reply(200, {
+        success: true,
+        data: {
+          registrations: registrations
+        }
+      });
+
+    } catch (error) {
+      console.error('Error in getRegistrationStats:', error);
+      return reply(500, {
+        success: false,
+        message: 'Error fetching registration statistics'
+      });
+    }
+  }
+
+  async getPostStats(query: QueryParams) {
+    try {
+      const { range } = query;
+      let startDate = new Date();
+
+      switch (range) {
+        case 'week':
+          startDate.setDate(startDate.getDate() - 7);
+          break;
+        case 'month':
+          startDate.setMonth(startDate.getMonth() - 1);
+          break;
+        case 'year':
+          startDate.setFullYear(startDate.getFullYear() - 1);
+          break;
+        default:
+          startDate.setDate(startDate.getDate() - 7);
+      }
+
+      const postStats = await Post.aggregate([
+        {
+          $match: {
+            createdAt: { $gte: startDate }
+          }
+        },
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 }
+          }
+        }
+      ]);
+
+      const formattedStats = {
+        approved: 0,
+        pending: 0,
+        rejected: 0
+      };
+
+      postStats.forEach(stat => {
+        if (stat._id && formattedStats.hasOwnProperty(stat._id.toLowerCase())) {
+          formattedStats[stat._id.toLowerCase()] = stat.count;
+        }
+      });
+
+      return reply(200, {
+        success: true,
+        data: {
+          postStats: formattedStats
+        }
+      });
+
+    } catch (error) {
+      console.error('Error in getPostStats:', error);
+      return reply(500, {
+        success: false,
+        message: 'Error fetching post statistics'
+      });
+    }
+  }
+}
