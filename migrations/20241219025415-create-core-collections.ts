@@ -26,21 +26,16 @@ export const up = async (db: mongo.Db) => {
 };
 
 export const down = async (db: mongo.Db) => {
-  await db.collection('comments').deleteMany({});
-  await db.collection('comments').drop();
-
-  await db.collection('posts').deleteMany({});
-  await db.collection('posts').drop();
-
-  await db.collection('tags').deleteMany({});
-  await db.collection('tags').drop();
-
-  await db.collection('categories').deleteMany({});
-  await db.collection('categories').drop();
-
-  await db.collection('users').deleteMany({});
-  await db.collection('users').drop();
-
-  await db.collection('posts').deleteMany({});
-  await db.collection('posts').drop();
+  // Preserve the legacy accounts collection and its records.
+  const seedCollections = ['comments', 'posts', 'tags', 'categories', 'users'];
+  for (const name of seedCollections) {
+    try {
+      await db.dropCollection(name);
+    } catch (error) {
+      // An earlier rollback attempt may have already dropped this collection.
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 26) {
+        throw error;
+      }
+    }
+  }
 };
