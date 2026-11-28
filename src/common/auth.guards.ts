@@ -1,4 +1,5 @@
 import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestjs/common';
+import { isValidObjectId } from 'mongoose';
 import jwt from 'jsonwebtoken';
 import User from '../models/userModel.js';
 import Post from '../models/postModel.js';
@@ -41,6 +42,24 @@ export class JwtAuthGuard implements CanActivate {
 }
 
 @Injectable()
+export class OptionalJwtAuthGuard extends JwtAuthGuard {
+  async canActivate(context: ExecutionContext) {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (request.headers.authorization === undefined) return true;
+    return super.canActivate(context);
+  }
+}
+
+@Injectable()
+export class UserSelfGuard implements CanActivate {
+  canActivate(context: ExecutionContext) {
+    const { params, user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (user?._id.equals(params.id)) return true;
+    throw new HttpException({ success: false, message: 'Access denied. Account owner required.' }, 403);
+  }
+}
+
+@Injectable()
 export class CheckTokenHeaderGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
     const { headers } = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -74,9 +93,12 @@ export class AdminGuard implements CanActivate {
 export class PostAuthorGuard implements CanActivate {
   async canActivate(context: ExecutionContext) {
     const { params, user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (!isValidObjectId(params.id)) {
+      throw new HttpException({ success: false, message: 'Invalid Post ID' }, 404);
+    }
     let post: InstanceType<typeof Post> | null;
     try {
-      post = await Post.findById(params.id);
+      post = await Post.findOne({ _id: params.id, isDeleted: { $ne: true } });
     } catch (error) {
       throw new HttpException({ success: false, message: 'Server Error', error: error.message }, 500);
     }
@@ -86,7 +108,7 @@ export class PostAuthorGuard implements CanActivate {
     if (post.authorId.equals(user._id) || user.role === 'ADMIN' || user.role === 'MANAGER') return true;
     throw new HttpException({
       success: false,
-      message: 'Access denied, only the author, admin, or manager can update this post',
+      message: 'Access denied, only the author, admin, or manager can manage this post',
     }, 403);
   }
 }

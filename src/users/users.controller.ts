@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import type { Response } from 'express';
 import { sendResult, InputBody, RouteParams, QueryParams, CurrentUser, AuthenticatedUser, UploadedImage } from '../common/http.js';
-import { JwtAuthGuard, AdminOrManagerGuard, AdminGuard } from '../common/auth.guards.js';
+import { JwtAuthGuard, AdminOrManagerGuard, AdminGuard, UserSelfGuard } from '../common/auth.guards.js';
 import { CloudinaryImageInterceptor, imageUploadResult } from '../common/upload.interceptor.js';
 import { UsersService } from './users.service.js';
 
@@ -10,7 +10,7 @@ export class UsersController {
   constructor(@Inject(UsersService) private readonly service: UsersService) {}
 
   @Get('statistics')
-  @UseGuards(JwtAuthGuard, AdminOrManagerGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   async getStatistics(
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -36,7 +36,7 @@ export class UsersController {
   }
 
   @Get('manage-accounts')
-  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   async getUsers(
     @Query() query: QueryParams,
     @Res({ passthrough: true }) response: Response,
@@ -53,7 +53,7 @@ export class UsersController {
   }
 
   @Put(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserSelfGuard)
   async updateUser(
     @Param() params: RouteParams,
     @Body() body: InputBody,
@@ -63,7 +63,7 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   async deleteUser(
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,
@@ -82,7 +82,7 @@ export class UsersController {
   }
 
   @Patch(':id/toggle-ban')
-  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   async toggleBanUser(
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,
@@ -91,7 +91,7 @@ export class UsersController {
   }
 
   @Patch(':id/toggle-role')
-  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   async toggleRole(
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,
