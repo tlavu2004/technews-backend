@@ -9,9 +9,9 @@ import { createApp } from '../src/app.js';
 import User from '../src/models/userModel.js';
 
 test('Phase 1 HTTP contract against local MongoDB', async (t) => {
-  const port = Number(process.env.MONGO_LOCAL_PORT || 27017);
-  process.env.MONGODB_URI = `mongodb://127.0.0.1:${port}/?replicaSet=rs0&directConnection=true`;
-  process.env.MONGODB_DATABASE_NAME = 'technews_test_' + randomUUID().replaceAll('-', '');
+  delete process.env.MONGODB_URI;
+  process.env.MONGODB_HOST = '127.0.0.1';
+  process.env.MONGODB_DATABASE = 'technews_test_' + randomUUID().replaceAll('-', '');
   process.env.JWT_SECRET = randomUUID();
 
   const uploaded: cloudinary.UploadApiOptions[] = [];

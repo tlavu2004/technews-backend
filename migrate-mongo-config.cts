@@ -1,15 +1,15 @@
 import 'dotenv/config';
 import { join } from 'node:path';
+import getMongoDbConfig from './src/mongodb-config.cjs';
 
 export = {
   mongodb: {
-    url: process.env.MONGODB_URI,
-    databaseName: process.env.MONGODB_DATABASE_NAME,
-    options: {}
+    ...getMongoDbConfig(),
+    options: {},
   },
   migrationsDir: join(__dirname, 'migrations'),
-  changelogCollectionName: "changelog",
-  migrationFileExtension: ".js",
+  changelogCollectionName: 'changelog',
+  migrationFileExtension: '.js',
   useFileHash: false,
   moduleSystem: 'esm',
 };

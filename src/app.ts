@@ -5,10 +5,11 @@ import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express
 import cloudinary from 'cloudinary';
 import mongoose from 'mongoose';
 import { AppModule } from './app.module.js';
+import getMongoDbConfig from './mongodb-config.cjs';
 
 export async function createApp() {
-  if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) {
-    throw new Error('MONGODB_URI and JWT_SECRET are required');
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is required');
   }
   cloudinary.v2.config({
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -16,8 +17,9 @@ export async function createApp() {
     api_secret: process.env.CLOUDINARY_API_SECRET,
   });
 
-  await mongoose.connect(process.env.MONGODB_URI, {
-    dbName: process.env.MONGODB_DATABASE_NAME || undefined,
+  const { url, databaseName } = getMongoDbConfig();
+  await mongoose.connect(url, {
+    dbName: databaseName,
   });
 
   try {
