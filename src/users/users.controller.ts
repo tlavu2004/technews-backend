@@ -1,0 +1,111 @@
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import type { Response } from 'express';
+import { sendResult, InputBody, RouteParams, QueryParams, CurrentUser, AuthenticatedUser, UploadedImage } from '../common/http.js';
+import { JwtAuthGuard, AdminOrManagerGuard, AdminGuard } from '../common/auth.guards.js';
+import { CloudinaryImageInterceptor, imageUploadResult } from '../common/upload.interceptor.js';
+import { UsersService } from './users.service.js';
+
+@Controller('users')
+export class UsersController {
+  constructor(@Inject(UsersService) private readonly service: UsersService) {}
+
+  @Get('statistics')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard, AdminGuard)
+  async getStatistics(
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.getStatistics());
+  }
+
+  @Get('statistics/registrations')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  async getRegistrationStats(
+    @Query() query: QueryParams,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.getRegistrationStats(query));
+  }
+
+  @Get('statistics/posts')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  async getPostStats(
+    @Query() query: QueryParams,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.getPostStats(query));
+  }
+
+  @Get('manage-accounts')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  async getUsers(
+    @Query() query: QueryParams,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.getUsers(query));
+  }
+
+  @Get(':id')
+  async getUserById(
+    @Param() params: RouteParams,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.getUserById(params));
+  }
+
+  @Put(':id')
+  @UseGuards(JwtAuthGuard)
+  async updateUser(
+    @Param() params: RouteParams,
+    @Body() body: InputBody,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.updateUser(params, body));
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  async deleteUser(
+    @Param() params: RouteParams,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.deleteUser(params));
+  }
+
+  @Post(':id/follow')
+  @UseGuards(JwtAuthGuard)
+  async toggleFollow(
+    @Param() params: RouteParams,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.toggleFollow(params, user));
+  }
+
+  @Patch(':id/toggle-ban')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  async toggleBanUser(
+    @Param() params: RouteParams,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.toggleBanUser(params));
+  }
+
+  @Patch(':id/toggle-role')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  async toggleRole(
+    @Param() params: RouteParams,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.toggleRole(params));
+  }
+
+  @Post('upload')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(CloudinaryImageInterceptor('upload'))
+  uploadImage(
+    @UploadedFile() file: UploadedImage | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, imageUploadResult(file));
+  }
+}
