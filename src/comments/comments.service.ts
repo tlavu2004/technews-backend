@@ -12,7 +12,20 @@ type LegacyPost = InstanceType<typeof Post> & { commentsID?: Types.Array<Types.O
 export class CommentsService {
   async getComments() {
     try {
-      const comments = await Comment.find({});
+      const comments = await Comment.aggregate([
+        { $lookup: {
+          from: Post.collection.name,
+          localField: 'postId',
+          foreignField: '_id',
+          pipeline: [
+            { $match: { status: 'APPROVED', isDeleted: { $ne: true } } },
+            { $project: { _id: 1 } },
+          ],
+          as: 'publishedPost',
+        } },
+        { $match: { 'publishedPost.0': { $exists: true } } },
+        { $unset: 'publishedPost' },
+      ]);
       return reply(200, { success: true, data: comments });
     } catch (error) {
       console.error(error);
@@ -28,19 +41,21 @@ export class CommentsService {
     }
 
     try {
+      const post = await Post.findOne({
+        _id: postId, status: 'APPROVED', isDeleted: { $ne: true },
+      }) as LegacyPost | null;
+      if (!post) return reply(404, { success: false, message: 'Post not found' });
+
       const newComment = new Comment({ content, authorId: user._id, postId });
       await newComment.save();
-
-      // Cập nhật bài viết với bình luận mới
-      const post = await Post.findById(postId).populate('authorId') as LegacyPost;
       post.commentsID?.push(newComment._id);
       post.totalCommentsCount += 1;
       await post.save();
 
       // Create a notification for the post author
-      if (post.authorId._id.toString() !== user._id.toString()) {
+      if (!post.authorId.equals(user._id)) {
         const notification = new Notification({
-          userId: post.authorId._id,
+          userId: post.authorId,
           message: `User ${user.username} commented on your post.`,
           type: 'COMMENT',
           url: `/post/${postId}`,

@@ -43,7 +43,7 @@ All 48 HTTP methods and paths were checked against the original Express router. 
 ## API compatibility
 
 - Existing handlers retain their status codes and response keys except for the changes listed here. The API retains Mongoose `_id`, the JWT `id` claim, the `Authorization: Bearer <token>` header, CORS, and authentication error responses.
-- The static `GET /posts/pending` and `GET /posts/metrics` handlers now respond directly. The legacy parameter route intercepted these requests and returned 404. The currently pushed implementation exposes both routes publicly, filters `pending` by `APPROVED`, and returns `success: false` with the metrics counters. Final behavior is a backend acceptance item below.
+- The static `GET /posts/pending` and `GET /posts/metrics` routes require MANAGER or ADMIN. Pending lists active `PENDING` posts. Metrics returns HTTP 200 with `success: true` and its existing top-level counters.
 - Multipart fields are `image` for `POST /posts/uploads`, `upload` for `POST /users/upload`, and `thumbnail` for `POST /posts` and `PUT /posts/:id`. Standalone uploads return `{ success: true, url }`. A new thumbnail sent to the PUT endpoint now updates the post.
 - Protected upload routes check authorization before processing multipart. Upload errors return JSON with `success` and `message`. Unsupported MIME types return 400. Other Multer and Cloudinary failures return 500.
 - User JSON omits `passwordHash`. Password reset requests with a missing verification code return HTTP 400 and `Invalid verification code`. Unknown routes and malformed JSON use the NestJS error format.
@@ -59,12 +59,20 @@ All 48 HTTP methods and paths were checked against the original Express router. 
 
 The HTTP suite creates and removes its own local test database. Set `MONGO_LOCAL_PORT` in the shell if MongoDB uses a custom port. The HTTP suite and browser smoke test exercise multipart requests with a stubbed Cloudinary SDK response. Live Cloudinary upload and Gmail delivery still require verification with development credentials.
 
+## Post and account access
+
+- Public post list, search, detail, and per-post comments expose active approved posts. A signed-in user can also read their own active posts in any status. Managers and administrators can read all active posts.
+- Post updates and deletes require ownership or a moderation role. Bulk deletes roll back if any requested post cannot be deleted. Ordinary authors who edit an approved post send it back to the review queue. The update payload accepts title, content, category, tags, and thumbnail.
+- Approval, rejection, and status changes require MANAGER or ADMIN. Rejection requires a non-empty `reason` and returns the updated post with `rejectionReason`. A later status change clears the reason.
+- Account listing, role changes, bans, and deletion require ADMIN. Administrator accounts are protected from those mutations. Profile updates require ownership.
+- Frontend clients need a bearer token when searching for drafts, pending posts, rejected posts, or personal bookmarks, and when opening a non-public post or its comments. The rejection UI needs to send `reason`. Share links continue to work for approved posts without authentication.
+
 ## Backend acceptance before frontend work
 
 These items belong to the backend phase. The migration and smoke tests above do not close them.
 
-- **Access rules and static routes.** Define and test permissions for pending posts, metrics, moderation and deletion, category and tag mutations, profile and comment mutations, account management, and notifications by recipient. Define the pending filter and the metrics success payload.
-- **Post behavior and media cleanup.** Define post visibility, deletion and reaction rules, and the response and stored reason for moderation. Specify cleanup when an upload succeeds and the database write fails.
+- **Remaining access rules.** Define and test permissions for category and tag mutations, comment mutations, and notifications by recipient.
+- **Media cleanup.** Specify cleanup when an upload succeeds and the database write fails.
 - **Comment consistency.** Use the `postId` relationship to reconcile comment deletion, post counters, and notifications. The legacy deletion path queries `comments` and references `commentsID`, neither of which belongs to the current post schema.
 - **Password reset and database rollback.** Define code expiry, attempt limits, and storage for multiple instances. Resolve the duplicate `posts` drop in the legacy rollback and document the role of the legacy `accounts` collection.
 - **Runtime dependencies.** The migration audit reported 19 runtime dependency advisories, including 3 critical. Resolve and verify runtime dependency risk before production.

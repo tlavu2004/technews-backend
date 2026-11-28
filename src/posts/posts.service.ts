@@ -9,7 +9,14 @@ import Category from '../models/categoryModel.js';
 
 @Injectable()
 export class PostsService {
-  async searchPosts(query: QueryParams, body: InputBody) {
+  private readablePosts(user?: AuthenticatedUser): mongoose.FilterQuery<unknown> {
+    const active = { isDeleted: { $ne: true } };
+    if (user?.role === 'ADMIN' || user?.role === 'MANAGER') return active;
+    if (!user) return { ...active, status: 'APPROVED' };
+    return { ...active, $or: [{ status: 'APPROVED' }, { authorId: user._id }] };
+  }
+
+  async searchPosts(query: QueryParams, body: InputBody, user?: AuthenticatedUser) {
     try {
         const size = parseInt(query.size) || 10;  // Default size is 10
         const page = parseInt(query.page) || 1;  // Default page number is 1
@@ -48,7 +55,7 @@ export class PostsService {
         }
 
         if (body.status) {  // Filter for status
-            filter.status = body.status;
+            filter.status = Array.isArray(body.status) ? { $in: body.status } : body.status;
         }
 
         if (body.startDate && body.endDate) {  // Filter for createdAt within a time range
@@ -59,16 +66,14 @@ export class PostsService {
             filter.createdAt = { $lte: new Date(body.endDate) };
         }
 
-        filter.isDeleted = false;
+        filter.$and = [this.readablePosts(user)];
 
         // Check if the request includes a userId for bookmarked posts
         if (body.bookmarkedByUserId) {
-            const user = await User.findById(body.bookmarkedByUserId).select('bookmarkedPosts');
-            if (user) {
-                filter._id = { $in: user.bookmarkedPosts };
-            } else {
-                return reply(404, { success: false, message: 'User not found' });
+            if (!user?._id.equals(body.bookmarkedByUserId)) {
+                return reply(403, { success: false, message: 'Access denied. Bookmark owner required.' });
             }
+            filter._id = { $in: user.bookmarkedPosts };
         }
 
         // Find posts with pagination and sorting
@@ -100,7 +105,7 @@ export class PostsService {
     }
   }
 
-  async getPostById(params: RouteParams) {
+  async getPostById(params: RouteParams, user?: AuthenticatedUser) {
     const { id } = params;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -108,7 +113,7 @@ export class PostsService {
     }
 
     try {
-        const post = await Post.findById(id)
+        const post = await Post.findOne({ _id: id, ...this.readablePosts(user) })
                                .populate('authorId', 'username profile isBanned')
                                .populate('categoryId', 'name slug')
                                .populate('tagsId', 'name slug');
@@ -123,9 +128,9 @@ export class PostsService {
   }
 
 
-  async getPosts() {
+  async getPosts(user?: AuthenticatedUser) {
     try {
-        const posts = await Post.find({});
+        const posts = await Post.find(this.readablePosts(user));
         return reply(200, { success: true, data: posts });
     } catch (error) {
         console.error(error);
@@ -193,9 +198,10 @@ export class PostsService {
   }
 
 
-  async updatePost(params: RouteParams, body: InputBody, file?: UploadedImage) {
+  async updatePost(params: RouteParams, body: InputBody, file: UploadedImage | undefined, user: AuthenticatedUser) {
     const { id } = params;
-    const post: InputBody = file ? { ...body, thumbnail: file.path } : { ...body };
+    const { title, content, categoryId, tags, thumbnail } = body;
+    const post: InputBody = { title, content, categoryId, thumbnail: file?.path ?? thumbnail };
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
         return reply(404, { success: false, message: 'Invalid Post ID' });
@@ -206,10 +212,10 @@ export class PostsService {
 
     try {
         // Check and add new tags if they are not available
-        const tags = post.tags || [];
+        const requestedTags = tags ?? [];
         const tagIds = [];
         // Ensure tags is an array of strings, remove extraneous characters, and filter out empty strings
-        const tagArray = Array.isArray(tags) ? tags : tags.replace(/[\[\]"]/g, '').split(',').map(tag => tag.trim()).filter(tag => tag);
+        const tagArray = Array.isArray(requestedTags) ? requestedTags : requestedTags.replace(/[\[\]"]/g, '').split(',').map(tag => tag.trim()).filter(tag => tag);
 
         for (const tagName of tagArray) {
             let tag = await Tag.findOne({ name: tagName }).session(session);
@@ -219,9 +225,25 @@ export class PostsService {
             }
             tagIds.push(tag._id);
         }
-        post.tagsId = tagIds;
+        if (tags !== undefined) post.tagsId = tagIds;
 
-        const updatedPost = await Post.findByIdAndUpdate(id, post, { new: true }).session(session);
+        const filter = { _id: id, isDeleted: { $ne: true }, ...(user.role === 'USER' ? { authorId: user._id } : {}) };
+        if (user.role === 'USER') {
+            const current = await Post.findOne(filter).session(session);
+            if (!current) {
+                await session.abortTransaction();
+                return reply(404, { success: false, message: 'Post not found' });
+            }
+            if (current.status === 'APPROVED' && Object.values(post).some(value => value !== undefined)) {
+                post.status = 'PENDING';
+            }
+        }
+
+        const updatedPost = await Post.findOneAndUpdate(filter, post, { new: true, runValidators: true }).session(session);
+        if (!updatedPost) {
+            await session.abortTransaction();
+            return reply(404, { success: false, message: 'Post not found' });
+        }
 
         await session.commitTransaction();
 
@@ -247,7 +269,7 @@ export class PostsService {
     session.startTransaction();
 
     try {
-        const post = await Post.findById(id).session(session);
+        const post = await Post.findOne({ _id: id, isDeleted: { $ne: true } }).session(session);
         if (!post) {
             await session.abortTransaction();
             return reply(404, { success: false, message: 'Post not found' });
@@ -293,10 +315,10 @@ export class PostsService {
   }
 
 
-  async deleteMultiplePosts(body: InputBody) {
+  async deleteMultiplePosts(body: InputBody, user: AuthenticatedUser) {
     const { postIds } = body;
 
-    if (!Array.isArray(postIds) || postIds.some(id => !mongoose.Types.ObjectId.isValid(id))) {
+    if (!Array.isArray(postIds) || postIds.length === 0 || postIds.some(id => typeof id !== 'string' || !mongoose.isObjectIdOrHexString(id))) {
         return reply(400, { success: false, message: 'Invalid Post IDs' });
     }
 
@@ -304,11 +326,16 @@ export class PostsService {
     session.startTransaction();
 
     try {
-        for (const id of postIds) {
+        for (const id of new Set(postIds.map((id: string) => id.toLowerCase()))) {
             const post = await Post.findById(id).session(session);
             if (!post) {
                 await session.abortTransaction();
                 return reply(404, { success: false, message: `Post not found: ${id}` });
+            }
+
+            if (user.role === 'USER' && !post.authorId.equals(user._id)) {
+                await session.abortTransaction();
+                return reply(403, { success: false, message: 'Access denied, only the author, admin, or manager can manage this post' });
             }
 
             // Xóa bookmark của người dùng đã bookmark bài viết này
@@ -351,7 +378,7 @@ export class PostsService {
     }
   }
 
-  async getPostComments(params: RouteParams) {
+  async getPostComments(params: RouteParams, user?: AuthenticatedUser) {
     const { id } = params;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -359,6 +386,9 @@ export class PostsService {
     }
 
     try {
+        if (!await Post.exists({ _id: id, ...this.readablePosts(user) })) {
+            return reply(404, { success: false, message: 'Post not found' });
+        }
         const comments = await Comment.find({ postId: id }).populate('authorId', 'username profile isBanned');
         if (!comments) {
             return reply(404, { success: false, message: 'Comments not found' });
@@ -374,7 +404,7 @@ export class PostsService {
   async increaseViewCount(params: RouteParams) {
     try {
         const postId = params.id;
-        const post = await Post.findByIdAndUpdate(postId, { $inc: { views: 1 } }, { new: true });
+        const post = await Post.findOneAndUpdate({ _id: postId, ...this.readablePosts() }, { $inc: { views: 1 } }, { new: true });
         if (!post) {
             return reply(404, { success: false, message: "Post not found" });
         }
@@ -390,7 +420,7 @@ export class PostsService {
         const postId = params.id;
         const userId = actor._id; // Assuming user ID is available in user
 
-        const post = await Post.findById(postId);
+        const post = await Post.findOne({ _id: postId, ...this.readablePosts() });
         const user = await User.findById(userId);
         if (!post || !user) {
             return reply(404, { success: false, message: "Post or User not found" });
@@ -420,7 +450,7 @@ export class PostsService {
         const postId = params.id;
         const userId = actor._id; // Assuming user ID is available in user
 
-        const post = await Post.findById(postId);
+        const post = await Post.findOne({ _id: postId, ...this.readablePosts() });
         const user = await User.findById(userId);
         if (!post || !user) {
             return reply(404, { success: false, message: "Post or User not found" });
@@ -454,6 +484,9 @@ export class PostsService {
             return reply(404, { success: false, message: "User not found" });
         }
 
+        if (!await Post.exists({ _id: postId, ...this.readablePosts(actor) })) {
+            return reply(404, { success: false, message: 'Post not found' });
+        }
         const hasBookmarked = user.bookmarkedPosts.some((bookmark) => bookmark.equals(postId));
         const updateUser = hasBookmarked
             ? { $pull: { bookmarkedPosts: postId } }
@@ -467,88 +500,59 @@ export class PostsService {
     }
   }
 
-//admin
   async getPendingPosts() {
-    try {
-        const pend_posts = await Post.find({status: "APPROVED"})
-        return reply(200, {success: true, data: pend_posts})
-    }
-    catch {
-        return reply(500, {success: false, message: "Server Error"})
-    }
+    const data = await Post.find({ status: 'PENDING', isDeleted: { $ne: true } });
+    return reply(200, { success: true, data });
   }
 
   async approvePost(params: RouteParams) {
-    const {id} = params
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-        return reply(404, { success: false, message: 'Invalid Post ID' });
-    }
-
-    try {
-        const updatedPost = await Post.findByIdAndUpdate(id, { status: 'APPROVED'});
-        return reply(200, { success: true, data: updatedPost });
-    } catch (error) {
-        return reply(500, { success: false, message: 'Server Error' });
-    }
+    return this.updatePostStatus(params, { status: 'APPROVED' }, false);
   }
 
   async rejectPost(params: RouteParams, body: InputBody) {
-    const {id} = params
-    const {reason} = body
-
-    try {
-        const updatePost = await Post.findByIdAndUpdate(id, {status: 'REJECTED'})
-        return reply(200, {success: true, data: updatePost, reason})
-    }
-    catch {
-        return reply(500, {success: false, message: "Server Error"})
-    }
+    return this.updatePostStatus(params, { status: 'REJECTED', reason: body.reason }, false);
   }
 
   async getDashBoardMetrics() {
-    try {
-        const totalUsers = await User.countDocuments();
-        const totalPosts = await Post.countDocuments();
-        const totalPendingPosts = await Post.countDocuments({status: 'PENDING'})
-
-        return reply(200, {
-            success: false,
-            totalUsers,
-            totalPosts,
-            totalPendingPosts
-        })
-    }
-    catch {
-        return reply(500, {success: false, message: 'Server Error'})
-    }
+    const active = { isDeleted: { $ne: true } };
+    const [totalUsers, totalPosts, totalPendingPosts] = await Promise.all([
+      User.countDocuments(),
+      Post.countDocuments(active),
+      Post.countDocuments({ ...active, status: 'PENDING' }),
+    ]);
+    return reply(200, { success: true, totalUsers, totalPosts, totalPendingPosts });
   }
 
-  async updatePostStatus(params: RouteParams, body: InputBody) {
+  async updatePostStatus(params: RouteParams, body: InputBody, includeMessage = true) {
     const { id } = params;
     const { status } = body;
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
-        return reply(404, { success: false, message: 'Invalid Post ID' });
+      return reply(404, { success: false, message: 'Invalid Post ID' });
+    }
+    if (!['APPROVED', 'PENDING', 'REJECTED'].includes(status)) {
+      return reply(400, { success: false, message: 'A valid status is required' });
+    }
+    if (status === 'REJECTED' && !reason) {
+      return reply(400, { success: false, message: 'Rejection reason is required' });
     }
 
-    if (!status) {
-        return reply(400, { success: false, message: 'Status is required' });
-    }
+    const update = status === 'REJECTED'
+      ? { $set: { status, rejectionReason: reason } }
+      : { $set: { status }, $unset: { rejectionReason: 1 } };
+    const data = await Post.findOneAndUpdate(
+      { _id: id, isDeleted: { $ne: true } },
+      update,
+      { new: true, runValidators: true },
+    );
+    if (!data) return reply(404, { success: false, message: 'Post not found' });
 
-    try {
-        const post = await Post.findById(id);
-        if (!post) {
-            return reply(404, { success: false, message: 'Post not found' });
-        }
-
-        post.status = status;
-        await post.save();
-
-        return reply(200, { success: true, message: `Post status updated to ${status}`, data: post });
-    } catch (error) {
-        console.error(error);
-        return reply(500, { success: false, message: 'Server Error', error: error.message });
-    }
+    return reply(200, {
+      success: true,
+      data,
+      ...(includeMessage ? { message: `Post status updated to ${status}` } : {}),
+      ...(status === 'REJECTED' ? { reason } : {}),
+    });
   }
 }
