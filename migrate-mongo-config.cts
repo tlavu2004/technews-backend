@@ -1,12 +1,13 @@
-require('dotenv').config();
+import 'dotenv/config';
+import { join } from 'node:path';
 
-module.exports = {
+export = {
   mongodb: {
     url: process.env.MONGODB_URI,
     databaseName: process.env.MONGODB_DATABASE_NAME,
     options: {}
   },
-  migrationsDir: "migrations",
+  migrationsDir: join(__dirname, 'migrations'),
   changelogCollectionName: "changelog",
   migrationFileExtension: ".js",
   useFileHash: false,

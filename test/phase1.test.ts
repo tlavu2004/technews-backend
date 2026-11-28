@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import cloudinary from 'cloudinary';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
-import { createApp } from '../dist/app.js';
-import User from '../dist/models/userModel.js';
+import { createApp } from '../src/app.js';
+import User from '../src/models/userModel.js';
 
 test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   const port = Number(process.env.MONGO_LOCAL_PORT || 27017);
@@ -14,9 +14,11 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   process.env.MONGODB_DATABASE_NAME = 'technews_test_' + randomUUID().replaceAll('-', '');
   process.env.JWT_SECRET = randomUUID();
 
-  const uploaded = [];
-  const originalUpload = cloudinary.v2.uploader.upload_stream;
-  cloudinary.v2.uploader.upload_stream = (options, callback) => {
+  const uploaded: cloudinary.UploadApiOptions[] = [];
+  t.mock.method(cloudinary.v2.uploader, 'upload_stream', (
+    options: cloudinary.UploadApiOptions,
+    callback: (error: null, response: Pick<cloudinary.UploadApiResponse, 'secure_url' | 'public_id' | 'bytes'>) => void,
+  ) => {
     uploaded.push(options);
     return new Writable({
       write(_data, _encoding, done) { done(); },
@@ -29,11 +31,10 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
         done();
       },
     });
-  };
+  });
 
-  let app;
+  let app: Awaited<ReturnType<typeof createApp>> | undefined;
   t.after(async () => {
-    cloudinary.v2.uploader.upload_stream = originalUpload;
     try {
       if (app) await mongoose.connection.dropDatabase();
     } finally {
@@ -44,30 +45,36 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   await app.listen(0, '127.0.0.1');
   const base = (await app.getUrl()) + '/api';
 
-  async function request(method, url, expectedStatus, { body, token } = {}) {
-    const headers = {};
+  async function request(
+    method: string, url: string, expectedStatus: number,
+    { body, token }: { body?: FormData | Record<string, unknown>; token?: string } = {},
+  ) {
+    const headers: Record<string, string> = {};
     if (token) headers.Authorization = 'Bearer ' + token;
-    if (body !== undefined && !(body instanceof FormData)) {
+    let payload: string | FormData | undefined;
+    if (body instanceof FormData) {
+      payload = body;
+    } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
-      body = JSON.stringify(body);
+      payload = JSON.stringify(body);
     }
-    const response = await fetch(base + url, { method, headers, body });
+    const response = await fetch(base + url, { method, headers, body: payload });
     const data = await response.json();
     assert.equal(response.status, expectedStatus, JSON.stringify(data));
     return data;
   }
 
-  const image = (field, type = 'image/png') => {
+  const image = (field: string, type = 'image/png') => {
     const form = new FormData();
     form.append(field, new Blob(['fixture'], { type }), 'fixture.png');
     return form;
   };
 
-  async function signup(name) {
+  async function signup(name: string) {
     const identity = { username: name, email: name + '@example.test', password: 'test-password' };
     const result = await request('POST', '/auth/signup', 201, { body: identity });
     assert.equal(result.success, true);
-    assert.equal(jwt.verify(result.token, process.env.JWT_SECRET).id, result.user._id);
+    assert.equal((jwt.verify(result.token, process.env.JWT_SECRET) as jwt.JwtPayload).id, result.user._id);
     assert.equal('passwordHash' in result.user, false);
     return { ...result, identity };
   }
@@ -96,7 +103,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     });
   });
 
-  let postId;
+  let postId: string;
   await t.test('multipart, author access, and post creation in a MongoDB transaction', async () => {
     await request('POST', '/posts/uploads', 400);
     await request('POST', '/posts/uploads', 400, { body: image('image', 'text/plain') });

@@ -1,4 +1,6 @@
-export default async function insertCategories(db) {
+import type { mongo } from 'mongoose';
+
+export default async function insertCategories(db: mongo.Db) {
     const categories = [
         {
           name: "Software Development",
@@ -51,7 +53,7 @@ export default async function insertCategories(db) {
           isActive: true
         },
       ];
-  
+
     return await db.collection('categories').insertMany(categories);
-    
+
   };

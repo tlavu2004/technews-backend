@@ -1,4 +1,6 @@
-export default async function insertAccounts(db) {
+import type { mongo } from 'mongoose';
+
+export default async function insertAccounts(db: mongo.Db) {
     const users = [
         {
           username: "user00",
@@ -19,7 +21,7 @@ export default async function insertAccounts(db) {
           isBanned: false
         },
         {
-          username: "user01", 
+          username: "user01",
           email: "user01@technews.com",
           passwordHash: "$2a$12$UdjePFYx.IEHZYAnaB8ZFOFq47x5zY1e96OjbhZQIxrNwljOd2NFy",
           role: "USER",
@@ -38,7 +40,7 @@ export default async function insertAccounts(db) {
         },
         {
           username: "manager00",
-          email: "manager00@technews.com", 
+          email: "manager00@technews.com",
           passwordHash: "$2a$12$gAVHRMPccFvtlqPh5UovguN1gSQwxp9p/3abZj92Q/Hs3aV/6BapK",
           role: "MANAGER",
           createdAt: new Date("2024-12-16"),
@@ -56,7 +58,7 @@ export default async function insertAccounts(db) {
         },
         {
           username: "manager01",
-          email: "manager01@technews.com", 
+          email: "manager01@technews.com",
           passwordHash: "$2a$12$gAVHRMPccFvtlqPh5UovguN1gSQwxp9p/3abZj92Q/Hs3aV/6BapK",
           role: "MANAGER",
           createdAt: new Date("2024-12-18"),
@@ -109,7 +111,7 @@ export default async function insertAccounts(db) {
           isBanned: false
         },
       ];
-  
+
     return await db.collection('users').insertMany(users);
-    
+
   };

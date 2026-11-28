@@ -1,4 +1,6 @@
-export default async function insertComments(db, users, posts) {
+import type { mongo } from 'mongoose';
+
+export default async function insertComments(db: mongo.Db, users: mongo.InsertManyResult, posts: mongo.InsertManyResult) {
     const comments = [
         {
           content: 'This is a comment on post 1',
@@ -22,7 +24,7 @@ export default async function insertComments(db, users, posts) {
           updatedAt: new Date(),
         },
       ];
-  
+
     return await db.collection('comments').insertMany(comments);
-    
+
   };

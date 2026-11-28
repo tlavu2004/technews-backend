@@ -1,4 +1,6 @@
-export default async function createCollections(db) {
+import type { mongo } from 'mongoose';
+
+export default async function createCollections(db: mongo.Db) {
   await db.createCollection('accounts');
   await db.createCollection('categories');
   await db.createCollection('tags');

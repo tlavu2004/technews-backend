@@ -30,14 +30,15 @@
   "description": "- [Cấu trúc cơ sở dữ liệu TechNews](#cấu-trúc-cơ-sở-dữ-liệu-technews)\r   - [Mục lục](#mục-lục)\r   - [Tổng quan](#tổng-quan)\r   - [Cấu trúc các collection](#cấu-trúc-các-collection)\r     - [1. Accounts](#1-accounts)\r     - [2. Posts](#2-posts)\r     - [3. Comments](#3-comments)\r     - [4. Tags](#4-tags)\r     - [5. Notifications](#5-notifications)\r     - [6. AdminLogs](#6-adminlogs)\r   - [Mối quan hệ giữa các collection](#mối-quan-hệ-giữa-các-collection)\r     - [Users ↔ Posts](#users--posts)\r     - [Posts ↔ Comments](#posts--comments)\r     - [Posts ↔ Categories](#posts--categories)\r     - [Users ↔ Notifications](#users--notifications)\r   - [Indexes](#indexes)\r     - [Index đơn lẻ:](#index-đơn-lẻ)\r     - [Compound Index:](#compound-index)\r   - [Câu lệnh cần chạy](#câu-lệnh-cần-chạy)",
   "main": "dist/main.js",
   "scripts": {
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build:tooling && node --test dist/tooling/test/*.test.js",
     "start": "node dist/main.js",
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch src/main.ts",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "migrate:up": "migrate-mongo up -f migrate-mongo-config.cjs",
-    "migrate:status": "migrate-mongo status -f migrate-mongo-config.cjs"
+    "migrate:up": "npm run build:tooling && migrate-mongo up -f dist/tooling/migrate-mongo-config.cjs",
+    "migrate:status": "npm run build:tooling && migrate-mongo status -f dist/tooling/migrate-mongo-config.cjs",
+    "build:tooling": "tsc -p tsconfig.tooling.json"
   },
   "keywords": [],
   "author": "",

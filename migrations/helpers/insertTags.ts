@@ -1,4 +1,6 @@
-export default async function insertTags(db) {
+import type { mongo } from 'mongoose';
+
+export default async function insertTags(db: mongo.Db) {
     const tags = [
         {
           name: "JavaScript",
@@ -94,13 +96,13 @@ export default async function insertTags(db) {
           name: "Angular",
           slug: "angular",
           isActive: true
-        }, 
+        },
         {
           name: "Git and GitHub",
           slug: "git-and-github",
           isActive: true
         },
       ];
-  
+
     return await db.collection('tags').insertMany(tags);
   };

@@ -1,4 +1,6 @@
-export default async function insertPosts(db, insertedUsers, insertedCategories, insertedTags) {
+import type { mongo } from 'mongoose';
+
+export default async function insertPosts(db: mongo.Db, insertedUsers: mongo.InsertManyResult, insertedCategories: mongo.InsertManyResult, insertedTags: mongo.InsertManyResult) {
     const posts = [
       // Test post 1: User viết, 1 hình ảnh, 1 tag, được duyệt.
       {
@@ -241,7 +243,7 @@ export default async function insertPosts(db, insertedUsers, insertedCategories,
         thumbnail: "https://picsum.photos/200/300/?random&grayscale",
         authorId: insertedUsers.insertedIds[1], // user01 viết
         categoryId: insertedCategories.insertedIds[3], // category Artificial Intelligence and Machine Learning
-        tagsId: [], // tag 
+        tagsId: [], // tag
         createdAt: new Date('2024-12-19'),
         updatedAt: new Date('2024-12-20'),
         upvotesCount: 2,
@@ -266,7 +268,7 @@ export default async function insertPosts(db, insertedUsers, insertedCategories,
         thumbnail: "https://picsum.photos/200/300/?random&grayscale",
         authorId: insertedUsers.insertedIds[1], // user01 viết
         categoryId: insertedCategories.insertedIds[3], // category Artificial Intelligence and Machine Learning
-        tagsId: [], // tag 
+        tagsId: [], // tag
         createdAt: new Date('2024-12-19'),
         updatedAt: new Date('2024-12-20'),
         upvotesCount: 2,
@@ -291,7 +293,7 @@ export default async function insertPosts(db, insertedUsers, insertedCategories,
         thumbnail: "https://picsum.photos/200/300/?random&grayscale",
         authorId: insertedUsers.insertedIds[1], // user01 viết
         categoryId: insertedCategories.insertedIds[3], // category Artificial Intelligence and Machine Learning
-        tagsId: [], // tag 
+        tagsId: [], // tag
         createdAt: new Date('2024-12-19'),
         updatedAt: new Date('2024-12-20'),
         upvotesCount: 2,
@@ -316,7 +318,7 @@ export default async function insertPosts(db, insertedUsers, insertedCategories,
         thumbnail: "https://picsum.photos/200/300/?random&grayscale",
         authorId: insertedUsers.insertedIds[1], // user01 viết
         categoryId: insertedCategories.insertedIds[3], // category Artificial Intelligence and Machine Learning
-        tagsId: [], // tag 
+        tagsId: [], // tag
         createdAt: new Date('2024-12-19'),
         updatedAt: new Date('2024-12-20'),
         upvotesCount: 2,
@@ -341,7 +343,7 @@ export default async function insertPosts(db, insertedUsers, insertedCategories,
         thumbnail: "https://picsum.photos/200/300/?random&grayscale",
         authorId: insertedUsers.insertedIds[1], // user01 viết
         categoryId: insertedCategories.insertedIds[3], // category Artificial Intelligence and Machine Learning
-        tagsId: [], // tag 
+        tagsId: [], // tag
         createdAt: new Date('2024-12-19'),
         updatedAt: new Date('2024-12-20'),
         upvotesCount: 2,
@@ -363,7 +365,7 @@ export default async function insertPosts(db, insertedUsers, insertedCategories,
         thumbnail: "Avoid the Go init function",
         authorId: insertedUsers.insertedIds[1], // user01 viết
         categoryId: insertedCategories.insertedIds[3], // category Artificial Intelligence and Machine Learning
-        tagsId: [], // tag 
+        tagsId: [], // tag
         createdAt: new Date('2024-12-19'),
         updatedAt: new Date('2024-12-20'),
         upvotesCount: 2,
@@ -378,9 +380,6 @@ export default async function insertPosts(db, insertedUsers, insertedCategories,
       },
 
     ];
-  
+
     return await db.collection('posts').insertMany(posts);
   };
-
-
-  

@@ -24,6 +24,8 @@ The default API base URL is `http://localhost:4000/api`. Compose binds MongoDB t
 
 For sample data, run `npm run migrate:up` against a new development database before starting the backend. Use `npm run migrate:status` to check the existing changelog. The seed migration creates indexes for posts, categories, tags, and the legacy `accounts` collection. Mongoose retains the existing collection names and schema indexes, including unique indexes for `users.email` and `users.username`.
 
+The migration CLI compiles the TypeScript files before running. It keeps the original `20241219025415-create-core-collections.js` filename in the changelog so a previously applied migration remains applied.
+
 ## Endpoint inventory
 
 All 48 HTTP methods and paths were checked against the original Express router. Every path below uses the `/api` prefix.
