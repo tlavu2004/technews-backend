@@ -20,7 +20,9 @@ npm run dev
 
 To run the compiled backend, use `npm run build` followed by `npm start`.
 
-The default API base URL is `http://localhost:4000/api`. Compose binds MongoDB to loopback and uses a single-node replica set to support post transactions. To change the host port, set `MONGO_LOCAL_PORT` and update `MONGODB_URI` in `.env`. Run `npm run db:down` to stop MongoDB while retaining the `mongo-data` volume.
+The default API base URL is `http://localhost:3000/api`. Compose publishes MongoDB on loopback at `MONGODB_PORT` and runs `mongod` at `MONGODB_CONTAINER_PORT` inside the container. `MONGODB_CONTAINER_HOST` selects the health check host. Compose initializes the single-node replica set using `MONGODB_REPLICA_SET` and `MONGODB_REPLICA_ADVERTISED_HOST`. Changing the replica set name or advertised address on an existing volume requires updating the stored replica set configuration. Run `npm run db:down` to stop MongoDB while retaining the `mongo-data` volume.
+
+The API and migration CLI construct the local connection string from `MONGODB_HOST`, `MONGODB_PORT`, and `MONGODB_REPLICA_SET`, and select the database using `MONGODB_DATABASE`. If Moodly already uses `27017`, set `MONGODB_PORT=27018` in TechNews and leave `MONGODB_URI` empty. A full `MONGODB_URI` overrides the generated connection string. Older configurations can still use `MONGODB_DATABASE_NAME` and `MONGO_LOCAL_PORT`.
 
 For sample data, run `npm run migrate:up` against a new development database before starting the backend. Use `npm run migrate:status` to check the existing changelog. The seed migration creates indexes for posts, categories, tags, and the legacy `accounts` collection. Mongoose retains the existing collection names and schema indexes, including unique indexes for `users.email` and `users.username`.
 
@@ -57,7 +59,7 @@ All 48 HTTP methods and paths were checked against the original Express router. 
 | Seed migration on a separate database | Applied and confirmed in the changelog. Seeded 6 users, 10 categories, 20 tags, 15 posts, and 3 comments. |
 | Frontend Vite build and Chrome smoke test | Passed sign-in, search filtering, viewing a post, avatar upload, and blocking a USER from admin statistics. |
 
-The HTTP suite creates and removes its own local test database. Set `MONGO_LOCAL_PORT` in the shell if MongoDB uses a custom port. The HTTP suite and browser smoke test exercise multipart requests with a stubbed Cloudinary SDK response. Live Cloudinary upload and Gmail delivery still require verification with development credentials.
+The HTTP suite creates and removes its own local test database. Set `MONGODB_PORT` in the shell or in `.env` if MongoDB uses a custom port. The HTTP suite and browser smoke test exercise multipart requests with a stubbed Cloudinary SDK response. Live Cloudinary upload and Gmail delivery still require verification with development credentials.
 
 ## Post and account access
 
