@@ -1,0 +1,26 @@
+meta {
+  name: Dashboard metrics
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{baseUrl}}/posts/metrics
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{adminToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.totalPendingPosts).to.be.at.least(1);
+    expect(body.totalPosts).to.be.a("number");
+    expect(body.totalUsers).to.be.a("number");
+  });
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Reject post with reason
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{baseUrl}}/posts/{{postId}}/reject
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{managerToken}}
+}
+
+body:json {
+  {
+    "reason": "Needs sources"
+  }
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.status).to.equal("REJECTED");
+    expect(body.data.rejectionReason).to.equal("Needs sources");
+  });
+}

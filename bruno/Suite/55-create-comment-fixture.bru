@@ -1,0 +1,38 @@
+meta {
+  name: Create comment fixture
+  type: http
+  seq: 55
+}
+
+post {
+  url: {{baseUrl}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:json {
+  {
+    "postId": "{{postId}}",
+    "content": "Bruno comment {{runId}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201) {
+    const body = res.getBody();
+    bru.setVar("commentId", body.data._id);
+  }
+}
+
+tests {
+  test("HTTP 201 and response contract", function () {
+    expect(res.getStatus()).to.equal(201);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.postId).to.equal(bru.getVar("postId"));
+  });
+}

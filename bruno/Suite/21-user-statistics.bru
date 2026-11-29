@@ -1,0 +1,24 @@
+meta {
+  name: User statistics
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/users/statistics
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{adminToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.userStats).to.be.an("object");
+  });
+}

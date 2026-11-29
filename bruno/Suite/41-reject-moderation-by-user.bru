@@ -1,0 +1,24 @@
+meta {
+  name: Reject moderation by user
+  type: http
+  seq: 41
+}
+
+get {
+  url: {{baseUrl}}/posts/pending
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{userToken}}
+}
+
+tests {
+  test("HTTP 403 and response contract", function () {
+    expect(res.getStatus()).to.equal(403);
+    const body = res.getBody();
+    expect(body.success).to.equal(false);
+    expect(body.message).to.be.a("string").and.not.be.empty;
+  });
+}

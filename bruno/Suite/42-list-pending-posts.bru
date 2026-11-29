@@ -1,0 +1,24 @@
+meta {
+  name: List pending posts
+  type: http
+  seq: 42
+}
+
+get {
+  url: {{baseUrl}}/posts/pending
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{managerToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.map(item => item._id)).to.include(bru.getVar("postId"));
+  });
+}

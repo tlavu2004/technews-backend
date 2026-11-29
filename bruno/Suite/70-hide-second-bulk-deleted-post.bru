@@ -1,0 +1,24 @@
+meta {
+  name: Hide second bulk-deleted post
+  type: http
+  seq: 70
+}
+
+get {
+  url: {{baseUrl}}/posts/{{bulkSecondId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+tests {
+  test("HTTP 404 and response contract", function () {
+    expect(res.getStatus()).to.equal(404);
+    const body = res.getBody();
+    expect(body.success).to.equal(false);
+    expect(body.message).to.be.a("string").and.not.be.empty;
+  });
+}

@@ -1,0 +1,24 @@
+meta {
+  name: Toggle post bookmark
+  type: http
+  seq: 54
+}
+
+patch {
+  url: {{baseUrl}}/posts/{{postId}}/bookmark
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.message).to.equal("Bookmark added");
+  });
+}

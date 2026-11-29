@@ -1,0 +1,20 @@
+meta {
+  name: Reject unauthenticated notifications
+  type: http
+  seq: 61
+}
+
+get {
+  url: {{baseUrl}}/notifications/{{fixtureId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("HTTP 401 and response contract", function () {
+    expect(res.getStatus()).to.equal(401);
+    const body = res.getBody();
+    expect(body.success).to.equal(false);
+    expect(body.message).to.be.a("string").and.not.be.empty;
+  });
+}

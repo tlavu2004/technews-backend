@@ -1,0 +1,33 @@
+meta {
+  name: Delete post fixtures in bulk
+  type: http
+  seq: 68
+}
+
+delete {
+  url: {{baseUrl}}/posts
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:json {
+  {
+    "postIds": [
+      "{{bulkPostId}}",
+      "{{bulkSecondId}}"
+    ]
+  }
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.message).to.equal("Posts deleted");
+  });
+}

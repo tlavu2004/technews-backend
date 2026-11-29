@@ -1,0 +1,31 @@
+meta {
+  name: Reject comment on a pending post
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{baseUrl}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:json {
+  {
+    "postId": "{{postId}}",
+    "content": "Pending post should reject comments"
+  }
+}
+
+tests {
+  test("HTTP 404 and response contract", function () {
+    expect(res.getStatus()).to.equal(404);
+    const body = res.getBody();
+    expect(body.success).to.equal(false);
+    expect(body.message).to.be.a("string").and.not.be.empty;
+  });
+}

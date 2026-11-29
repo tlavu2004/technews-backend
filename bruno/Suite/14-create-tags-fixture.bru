@@ -1,0 +1,38 @@
+meta {
+  name: Create tags fixture
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/tags
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:json {
+  {
+    "name": "bruno-tags-{{runId}}",
+    "slug": "bruno-tags-{{runId}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201) {
+    const body = res.getBody();
+    bru.setVar("tagId", body.data._id);
+  }
+}
+
+tests {
+  test("HTTP 201 and response contract", function () {
+    expect(res.getStatus()).to.equal(201);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data._id).to.match(/^[a-f0-9]{24}$/);
+  });
+}

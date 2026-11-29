@@ -1,0 +1,43 @@
+meta {
+  name: Sign in seeded admin
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/auth/signin
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "admin00@technews.com",
+    "password": ""
+  }
+}
+
+script:pre-request {
+  const password = bru.getProcessEnv("BRUNO_ADMIN_PASSWORD");
+  if (!password) throw new Error("Set BRUNO_ADMIN_PASSWORD before running the suite.");
+  req.setBody({ email: "admin00@technews.com", password });
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    const body = res.getBody();
+    bru.setVar("adminToken", body.token);
+  }
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.token).to.be.a("string").and.not.be.empty;
+    expect(body.user._id).to.match(/^[a-f0-9]{24}$/);
+    expect(body.user).not.to.have.property("passwordHash");
+    expect(body.user.role).to.equal("ADMIN");
+  });
+}

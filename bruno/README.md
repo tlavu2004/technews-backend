@@ -1,0 +1,30 @@
+# Test API TechNews bằng Bruno
+
+Collection bao phủ 48 endpoint dưới `/api`. Thư mục `Suite` chạy theo thứ tự, từ đăng ký tài khoản test đến dọn dữ liệu có endpoint xóa. Các request truyền token và ID qua biến runtime của Bruno.
+
+## Chạy bộ test
+
+1. Chạy backend với MongoDB replica set đã seed và cấu hình Cloudinary. Mặc định environment `Local` dùng `http://127.0.0.1:3000/api`. Sửa `baseUrl` nếu backend chạy ở cổng khác.
+2. Thêm ba biến dưới đây vào `bruno/.env` hoặc môi trường của tiến trình Bruno. `bruno/.env` được Git bỏ qua.
+
+   | Biến | Tài khoản seed |
+   | --- | --- |
+   | `BRUNO_ADMIN_PASSWORD` | `admin00@technews.com` |
+   | `BRUNO_MANAGER_PASSWORD` | `manager00@technews.com` |
+   | `BRUNO_USER_PASSWORD` | `user00@technews.com` |
+
+3. Trong Bruno, mở thư mục `bruno`, chọn `Local`, rồi chạy riêng thư mục `Suite` theo thứ tự. Có thể chạy bằng CLI từ thư mục gốc của repo.
+
+   ```powershell
+   Set-Location bruno
+   npx.cmd --yes --package=@usebruno/cli@4.4.0 -- bru run Suite --env Local --bail
+   ```
+
+Bộ test đăng nhập bằng ba tài khoản seed và follow rồi unfollow `user00` từ tài khoản test mới. Các thao tác ban, đổi vai trò và xóa tài khoản dùng tài khoản tạo riêng theo từng lượt chạy. Dùng database và Cloudinary dành cho dev/test. Nếu dừng giữa chừng, dữ liệu test có thể còn lại. Thông báo và ảnh upload trực tiếp có thể còn sau lượt chạy hoàn tất vì API hiện thiếu endpoint xóa tương ứng.
+
+## Đặt lại mật khẩu qua email
+
+`Suite` kiểm tra email không tồn tại và mã xác nhận sai. Để kiểm tra luồng thành công, dùng tài khoản riêng và hộp thư test do bạn kiểm soát, với cấu hình gửi email của backend đã hoạt động.
+
+1. Đặt `BRUNO_RESET_EMAIL` rồi chạy request đầu tiên trong thư mục `Mail`.
+2. Lấy mã từ hộp thư, đặt `BRUNO_RESET_CODE` và `BRUNO_RESET_NEW_PASSWORD`, rồi chạy request thứ hai trên cùng tiến trình backend. Request này đổi mật khẩu của tài khoản test.

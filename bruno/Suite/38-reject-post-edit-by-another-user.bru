@@ -1,0 +1,30 @@
+meta {
+  name: Reject post edit by another user
+  type: http
+  seq: 38
+}
+
+put {
+  url: {{baseUrl}}/posts/{{postId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{userToken}}
+}
+
+body:json {
+  {
+    "title": "Should not change"
+  }
+}
+
+tests {
+  test("HTTP 403 and response contract", function () {
+    expect(res.getStatus()).to.equal(403);
+    const body = res.getBody();
+    expect(body.success).to.equal(false);
+    expect(body.message).to.be.a("string").and.not.be.empty;
+  });
+}
