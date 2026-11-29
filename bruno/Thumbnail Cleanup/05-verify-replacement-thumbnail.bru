@@ -1,0 +1,22 @@
+meta {
+  name: Verify committed thumbnail C
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/posts/{{thumbnailPostId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{thumbnailReviewToken}}
+}
+
+tests {
+  test("Thumbnail cleanup response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().data.thumbnail).to.equal(bru.getVar("replacementThumbnail"));
+  });
+}

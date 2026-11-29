@@ -26,6 +26,14 @@ Bộ test đăng nhập bằng ba tài khoản seed và follow rồi unfollow `u
 
 Chạy `Suite` trên backend đã có thay đổi của PR #5. Manager tạo, sửa và xóa danh mục/tag. Administrator tạo thông báo thủ công, còn người nhận đọc thông báo bằng token của chính mình. Các request 75–78 phải trả 403 cho User ghi danh mục/tag hoặc tạo thông báo, và cho Administrator đọc thông báo của người khác.
 
+## Review dọn ảnh (#6)
+
+Chạy backend đã có thay đổi của PR #6 với Cloudinary dev. Trong Bruno, dùng environment cục bộ. Điền `thumbnailReviewToken` từ đăng nhập bằng tài khoản User dev và `thumbnailCategoryId` từ `GET /api/categories`. Giữ token thật trong cấu hình local.
+
+Mở thư mục `Thumbnail Cleanup` và gửi lần lượt năm request. Request 01 tạo bài tạm với ảnh A. Sau request 02, kiểm tra ảnh B không còn trong Media Library. Request 03 xác nhận bài vẫn dùng ảnh A. Sau request 04, kiểm tra ảnh A đã được dọn nếu chỉ bài này sử dụng và ảnh C mở được. Request 05 đọc lại URL ảnh C từ database.
+
+Các assertion Bruno kiểm tra HTTP và URL lưu trên bài. Kiểm tra việc xóa tài nguyên trực tiếp trong Cloudinary Media Library. Sau khi ghi nhận kết quả, dọn bài tạm và ảnh C trên môi trường dev.
+
 ## Đặt lại mật khẩu qua email
 
 `Suite` kiểm tra email không tồn tại và mã xác nhận sai. Để kiểm tra luồng thành công, dùng tài khoản riêng và hộp thư test do bạn kiểm soát, với cấu hình gửi email của backend đã hoạt động.
