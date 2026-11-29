@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import type { Response } from 'express';
 import { sendResult, InputBody, RouteParams, QueryParams, CurrentUser, AuthenticatedUser, UploadedImage } from '../common/http.js';
-import { JwtAuthGuard, PostAuthorGuard, AdminOrManagerGuard } from '../common/auth.guards.js';
+import { JwtAuthGuard, PostAuthorGuard, AdminOrManagerGuard, OptionalJwtAuthGuard } from '../common/auth.guards.js';
 import { CloudinaryImageInterceptor, imageUploadResult } from '../common/upload.interceptor.js';
 import { PostsService } from './posts.service.js';
 
@@ -10,19 +10,23 @@ export class PostsController {
   constructor(@Inject(PostsService) private readonly service: PostsService) {}
 
   @Post('search')
+  @UseGuards(OptionalJwtAuthGuard)
   async searchPosts(
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Query() query: QueryParams,
     @Body() body: InputBody,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.searchPosts(query, body));
+    return sendResult(response, await this.service.searchPosts(query, body, user));
   }
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   async getPosts(
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.getPosts());
+    return sendResult(response, await this.service.getPosts(user));
   }
 
   @Post('uploads')
@@ -49,13 +53,15 @@ export class PostsController {
   @Delete()
   @UseGuards(JwtAuthGuard)
   async deleteMultiplePosts(
+    @CurrentUser() user: AuthenticatedUser,
     @Body() body: InputBody,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.deleteMultiplePosts(body));
+    return sendResult(response, await this.service.deleteMultiplePosts(body, user));
   }
 
   @Get('pending')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async getPendingPosts(
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -63,6 +69,7 @@ export class PostsController {
   }
 
   @Get('metrics')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async getDashBoardMetrics(
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -70,27 +77,30 @@ export class PostsController {
   }
 
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   async getPostById(
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.getPostById(params));
+    return sendResult(response, await this.service.getPostById(params, user));
   }
 
   @Put(':id')
   @UseGuards(JwtAuthGuard, PostAuthorGuard)
   @UseInterceptors(CloudinaryImageInterceptor('thumbnail'))
   async updatePost(
+    @CurrentUser() user: AuthenticatedUser,
     @Param() params: RouteParams,
     @Body() body: InputBody,
     @UploadedFile() file: UploadedImage | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.updatePost(params, body, file));
+    return sendResult(response, await this.service.updatePost(params, body, file, user));
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PostAuthorGuard)
   async deletePost(
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,
@@ -99,11 +109,13 @@ export class PostsController {
   }
 
   @Get(':id/comments')
+  @UseGuards(OptionalJwtAuthGuard)
   async getPostComments(
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.getPostComments(params));
+    return sendResult(response, await this.service.getPostComments(params, user));
   }
 
   @Patch(':id/view')
@@ -145,7 +157,7 @@ export class PostsController {
   }
 
   @Post(':id/approve')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async approvePost(
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,
@@ -154,7 +166,7 @@ export class PostsController {
   }
 
   @Post(':id/reject')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async rejectPost(
     @Param() params: RouteParams,
     @Body() body: InputBody,

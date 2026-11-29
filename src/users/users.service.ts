@@ -89,7 +89,12 @@ export class UsersService {
     const { id } = params;
 
     try {
-      await User.findByIdAndDelete(id);
+      const deleted = await User.findOneAndDelete({ _id: id, role: { $ne: 'ADMIN' } });
+      if (!deleted) {
+        const admin = await User.exists({ _id: id, role: 'ADMIN' });
+        if (admin) return reply(403, { success: false, message: 'Cannot delete admin users' });
+        return reply(404, { success: false, message: 'User not found' });
+      }
       return reply(200, { success: true, message: 'User deleted' });
     } catch (error) {
       console.error(error);

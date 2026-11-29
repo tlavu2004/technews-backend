@@ -9,9 +9,9 @@ import { createApp } from '../src/app.js';
 import User from '../src/models/userModel.js';
 
 test('Phase 1 HTTP contract against local MongoDB', async (t) => {
-  const port = Number(process.env.MONGO_LOCAL_PORT || 27017);
-  process.env.MONGODB_URI = `mongodb://127.0.0.1:${port}/?replicaSet=rs0&directConnection=true`;
-  process.env.MONGODB_DATABASE_NAME = 'technews_test_' + randomUUID().replaceAll('-', '');
+  delete process.env.MONGODB_URI;
+  process.env.MONGODB_HOST = '127.0.0.1';
+  process.env.MONGODB_DATABASE = 'technews_test_' + randomUUID().replaceAll('-', '');
   process.env.JWT_SECRET = randomUUID();
 
   const uploaded: cloudinary.UploadApiOptions[] = [];
@@ -137,34 +137,85 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     assert.ok(uploaded.every((options) => options.folder === 'TechNew/Blog'));
   });
 
-  await t.test('search, populated post, view count, static routes and role matrix', async () => {
-    assert.ok(postId);
-    const search = await request('POST', '/posts/search?size=5&page=1', 200, {
-      body: { search: 'integration fixture' },
-    });
-    assert.equal(search.totalPosts, 1);
-    assert.equal(search.data[0]._id, postId);
-    assert.equal(search.data[0].authorId._id, author.user._id);
-    assert.equal(search.data[0].categoryId.slug, 'backend');
-    const details = await request('GET', '/posts/' + postId, 200);
-    assert.equal(details.data.title, 'NestJS phase one');
-    await request('GET', '/posts/invalid', 404);
-    assert.equal((await request('PATCH', '/posts/' + postId + '/view', 200)).post.views, 1);
-    await request('PATCH', '/posts/' + postId + '/upvote', 200, other);
-    await request('PATCH', '/posts/' + postId + '/bookmark', 200, other);
-    assert.deepEqual((await request('GET', '/posts/pending', 200)).data, []);
-    const metrics = await request('GET', '/posts/metrics', 200);
+  await t.test('post visibility, moderation, and ownership', async () => {
+    const path = '/posts/' + postId;
+    const searchPath = '/posts/search?size=5&page=1';
+    const body = { search: 'integration fixture', status: ['PENDING'] };
+    const anonymousSearch = await request('POST', searchPath, 200, { body });
+    assert.equal(anonymousSearch.totalPosts, 0);
+    const ownSearch = await request('POST', searchPath, 200, { ...author, body });
+    assert.equal(ownSearch.totalPosts, 1);
+    assert.equal(ownSearch.data[0]._id, postId);
+    assert.equal(ownSearch.data[0].authorId._id, author.user._id);
+    assert.equal(ownSearch.data[0].categoryId.slug, 'backend');
+
+    await request('GET', path, 404);
+    await request('GET', path, 404, other);
+    assert.equal((await request('GET', path, 200, author)).data.title, 'NestJS phase one');
+    await request('GET', path + '/comments', 404);
+    await request('GET', path + '/comments', 200, author);
+    await request('POST', '/comments', 404, { ...other, body: { postId, content: 'Comment' } });
+    await request('PATCH', path + '/view', 404);
+    await request('PATCH', path + '/upvote', 404, other);
+    await request('PATCH', path + '/bookmark', 404, other);
+    await request('DELETE', path, 403, other);
+    await request('DELETE', '/posts', 403, { ...other, body: { postIds: [postId] } });
+
+    await request('GET', '/posts/pending', 401);
+    await request('GET', '/posts/pending', 403, other);
+    await request('GET', '/posts/metrics', 401);
+    await request('GET', '/posts/metrics', 403, other);
+    assert.equal((await request('GET', '/posts/pending', 200, manager)).data[0]._id, postId);
+    const metrics = await request('GET', '/posts/metrics', 200, manager);
     assert.equal(metrics.totalPendingPosts, 1);
-    assert.equal(metrics.success, false);
+    assert.equal(metrics.success, true);
+
+    await request('POST', path + '/approve', 403, other);
+    await request('POST', path + '/reject', 403, other);
+    await request('PATCH', path + '/status', 403, { ...other, body: { status: 'APPROVED' } });
+    await request('POST', path + '/reject', 400, manager);
+    const rejected = await request('POST', path + '/reject', 200, {
+      ...manager, body: { reason: 'Needs sources' },
+    });
+    assert.equal(rejected.data.rejectionReason, 'Needs sources');
+    const approved = await request('POST', path + '/approve', 200, manager);
+    assert.equal(approved.data.status, 'APPROVED');
+    assert.equal(approved.data.rejectionReason, undefined);
+    assert.deepEqual((await request('GET', '/posts/pending', 200, manager)).data, []);
+    await request('GET', path, 200);
+    assert.equal((await request('PATCH', path + '/view', 200)).post.views, 1);
+    await request('PATCH', path + '/upvote', 200, other);
+    await request('PATCH', path + '/bookmark', 200, other);
+
+    await request('POST', '/comments', 201, { ...other, body: { postId, content: 'Comment' } });
+    assert.equal((await request('GET', '/comments', 200)).data.length, 1);
+
+    const edited = await request('PUT', path, 200, {
+      ...author, body: { title: 'Updated article', status: 'APPROVED', authorId: other.user._id },
+    });
+    assert.equal(edited.data.status, 'PENDING');
+    assert.equal(edited.data.authorId, author.user._id);
+    assert.equal((await request('GET', '/comments', 200)).data.length, 0);
+    await request('GET', path, 404);
+  });
+
+  await t.test('administration is restricted to ADMIN and users own their profiles', async () => {
+    const otherPath = '/users/' + other.user._id;
+    await request('PUT', otherPath, 403, { ...author, body: { username: 'reader' } });
+    await request('PUT', otherPath, 200, { ...other, body: { username: 'reader' } });
     await request('GET', '/users/manage-accounts', 403, other);
-    await request('GET', '/users/manage-accounts', 200, manager);
-    const adminOnly = await request('GET', '/users/statistics', 403, manager);
-    assert.equal(adminOnly.message, 'Access denied. Admin only.');
+    await request('GET', '/users/manage-accounts', 403, manager);
+    await request('GET', '/users/manage-accounts', 200, admin);
+    await request('PATCH', otherPath + '/toggle-role', 403, manager);
+    await request('PATCH', otherPath + '/toggle-ban', 403, manager);
+    const promoted = await request('PATCH', otherPath + '/toggle-role', 200, admin);
+    assert.equal(promoted.user.role, 'MANAGER');
+    await request('PATCH', otherPath + '/toggle-ban', 200, admin);
+    await request('GET', '/posts/pending', 403, other);
+    await request('DELETE', otherPath, 403, manager);
+    await request('DELETE', '/users/' + admin.user._id, 403, admin);
+    await request('GET', '/users/statistics', 403, manager);
     const adminStats = await request('GET', '/users/statistics', 200, admin);
     assert.equal(adminStats.data.userStats.admin, 1);
-    const status = { status: 'APPROVED' };
-    await request('PATCH', '/posts/' + postId + '/status', 403, { ...other, body: status });
-    await request('PATCH', '/posts/' + postId + '/status', 200, { ...manager, body: status });
-    assert.equal((await request('GET', '/posts/pending', 200)).data[0]._id, postId);
   });
 });

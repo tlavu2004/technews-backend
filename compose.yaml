@@ -1,13 +1,13 @@
 services:
   mongo:
-    image: mongo:8.0
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    image: mongo:8.0.38@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
+    command: ["mongod", "--replSet", "${MONGODB_REPLICA_SET:-rs0}", "--bind_ip_all", "--port", "${MONGODB_CONTAINER_PORT:-27017}"]
     ports:
-      - "127.0.0.1:${MONGO_LOCAL_PORT:-27017}:27017"
+      - "127.0.0.1:${MONGODB_PORT:-${MONGO_LOCAL_PORT:-27017}}:${MONGODB_CONTAINER_PORT:-27017}"
     volumes:
       - mongo-data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "try { if (!rs.status().ok) quit(1); } catch (e) { if (e.code !== 94) quit(1); rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]}); } if (!db.hello().isWritablePrimary) quit(1);"]
+      test: ["CMD", "mongosh", "--quiet", "--host", "${MONGODB_CONTAINER_HOST:-localhost}", "--port", "${MONGODB_CONTAINER_PORT:-27017}", "--eval", "try { if (!rs.status().ok) quit(1); } catch (e) { if (e.code !== 94) quit(1); rs.initiate({_id: '${MONGODB_REPLICA_SET:-rs0}', members: [{_id: 0, host: '${MONGODB_REPLICA_ADVERTISED_HOST:-localhost}:${MONGODB_CONTAINER_PORT:-27017}'}]}); } if (!db.hello().isWritablePrimary) quit(1);"]
       interval: 3s
       timeout: 5s
       retries: 20
