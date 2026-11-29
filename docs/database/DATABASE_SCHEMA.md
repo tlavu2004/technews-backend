@@ -137,7 +137,7 @@ The original design describes notifications for new comments, upvotes on posts o
 
 ## Local setup
 
-See the [migration guide](../migrations/nestjs-backend.md#local-setup) for Docker MongoDB, backend startup, and sample data.
+See the [migration guide](../migrations/NESTJS_BACKEND.md#local-setup) for Docker MongoDB, backend startup, and sample data.
 
 ### Seed migration rollback
 
