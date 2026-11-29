@@ -1,0 +1,40 @@
+meta {
+  name: Create notification fixture
+  type: http
+  seq: 59
+}
+
+post {
+  url: {{baseUrl}}/notifications
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{adminToken}}
+}
+
+body:json {
+  {
+    "userId": "{{fixtureId}}",
+    "message": "Bruno notification {{runId}}",
+    "type": "COMMENT",
+    "url": "/post/{{postId}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201) {
+    const body = res.getBody();
+    bru.setVar("notificationId", body.data._id);
+  }
+}
+
+tests {
+  test("HTTP 201 and response contract", function () {
+    expect(res.getStatus()).to.equal(201);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.isRead).to.equal(false);
+  });
+}

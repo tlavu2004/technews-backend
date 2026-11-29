@@ -1,0 +1,39 @@
+meta {
+  name: Create categories fixture
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/categories
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{managerToken}}
+}
+
+body:json {
+  {
+    "name": "bruno-categories-{{runId}}",
+    "slug": "bruno-categories-{{runId}}",
+    "isActive": true
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201) {
+    const body = res.getBody();
+    bru.setVar("categoryId", body.data._id);
+  }
+}
+
+tests {
+  test("HTTP 201 and response contract", function () {
+    expect(res.getStatus()).to.equal(201);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data._id).to.match(/^[a-f0-9]{24}$/);
+  });
+}

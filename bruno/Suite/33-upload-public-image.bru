@@ -1,0 +1,24 @@
+meta {
+  name: Upload public image
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{baseUrl}}/posts/uploads
+  body: multipartForm
+  auth: none
+}
+
+body:multipart-form {
+  image: @file(fixtures/pixel.png)
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.url).to.match(/^https?:\/\//);
+  });
+}

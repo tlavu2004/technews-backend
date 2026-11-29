@@ -1,0 +1,30 @@
+meta {
+  name: Update comment fixture
+  type: http
+  seq: 58
+}
+
+put {
+  url: {{baseUrl}}/comments/{{commentId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:json {
+  {
+    "content": "Bruno comment updated"
+  }
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.content).to.equal("Bruno comment updated");
+  });
+}

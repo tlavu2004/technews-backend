@@ -1,0 +1,24 @@
+meta {
+  name: Show pending post to its author
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{baseUrl}}/posts/{{postId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.status).to.equal("PENDING");
+  });
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Update categories fixture
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{baseUrl}}/categories/{{categoryId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{managerToken}}
+}
+
+body:json {
+  {
+    "name": "bruno-categories-{{runId}}-updated"
+  }
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.name).to.equal("bruno-categories-" + bru.getVar("runId") + "-updated");
+  });
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Search for approved fixture
+  type: http
+  seq: 50
+}
+
+post {
+  url: {{baseUrl}}/posts/search?size=5&page=1
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "search": "Bruno post {{runId}}",
+    "status": [
+      "APPROVED"
+    ]
+  }
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.totalPosts).to.equal(1);
+    expect(body.data.map(item => item._id)).to.include(bru.getVar("postId"));
+  });
+}

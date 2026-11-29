@@ -1,0 +1,24 @@
+meta {
+  name: Demote fixture
+  type: http
+  seq: 28
+}
+
+patch {
+  url: {{baseUrl}}/users/{{fixtureId}}/toggle-role
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{adminToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.user.role).to.equal("USER");
+  });
+}

@@ -1,0 +1,25 @@
+meta {
+  name: Approve post
+  type: http
+  seq: 47
+}
+
+post {
+  url: {{baseUrl}}/posts/{{postId}}/approve
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{managerToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.status).to.equal("APPROVED");
+    expect(body.data).not.to.have.property("rejectionReason");
+  });
+}

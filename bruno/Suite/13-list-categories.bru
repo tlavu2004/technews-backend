@@ -1,0 +1,20 @@
+meta {
+  name: List categories
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/categories
+  body: none
+  auth: none
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.map(item => item._id)).to.include(bru.getVar("categoryId"));
+  });
+}

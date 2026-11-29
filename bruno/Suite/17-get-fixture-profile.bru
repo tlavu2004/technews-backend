@@ -1,0 +1,21 @@
+meta {
+  name: Get fixture profile
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/users/{{fixtureId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data._id).to.equal(bru.getVar("fixtureId"));
+    expect(body.data).not.to.have.property("passwordHash");
+  });
+}

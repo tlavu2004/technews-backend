@@ -1,0 +1,24 @@
+meta {
+  name: Unban fixture
+  type: http
+  seq: 31
+}
+
+patch {
+  url: {{baseUrl}}/users/{{fixtureId}}/toggle-ban
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{adminToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.isBanned).to.equal(false);
+  });
+}
