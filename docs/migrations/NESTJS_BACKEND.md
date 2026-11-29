@@ -74,7 +74,7 @@ The HTTP suite creates and removes its own local test database. Set `MONGODB_POR
 These items belong to the backend phase. The migration and smoke tests above do not close them.
 
 - Category and tag mutations require MANAGER or ADMIN. Reads remain public. Only the author can edit a comment. The author or a moderator can delete it. Comments outside the caller’s mutation scope return 404. Only the recipient can list their notifications. The legacy manual notification endpoint requires ADMIN.
-- **Media cleanup.** Specify cleanup when an upload succeeds and the database write fails.
+- **Media cleanup.** Verify failure and replacement cleanup with development Cloudinary credentials.
 - Comment creation and deletion update the post counter and linked comment notifications in the same transaction. Deletion uses `postId` and recounts remaining comments. Notifications created before this change lack a comment link and are retained.
 - **Password reset.** Define code expiry, attempt limits, and storage for multiple instances.
 - **Runtime dependencies.** The migration audit reported 19 runtime dependency advisories, including 3 critical. Resolve and verify runtime dependency risk before production.
