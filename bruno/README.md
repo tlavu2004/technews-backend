@@ -1,42 +1,42 @@
-# Test API TechNews bằng Bruno
+# Test the TechNews API with Bruno
 
-Collection bao phủ 48 endpoint dưới `/api`. Thư mục `Suite` chạy theo thứ tự, từ đăng ký tài khoản test đến dọn dữ liệu có endpoint xóa. Các request truyền token và ID qua biến runtime của Bruno.
+The collection covers 48 endpoints under `/api`. The `Suite` folder runs in order, from test account registration through cleanup using the available delete endpoints. Requests pass tokens and IDs through Bruno runtime variables.
 
-## Chạy bộ test
+## Run the suite
 
-1. Chạy backend với MongoDB replica set đã seed và cấu hình Cloudinary. Mặc định environment `Local` dùng `http://127.0.0.1:3000/api`. Sửa `baseUrl` nếu backend chạy ở cổng khác.
-2. Thêm ba biến dưới đây vào `bruno/.env` hoặc môi trường của tiến trình Bruno. `bruno/.env` được Git bỏ qua.
+1. Start the backend with a seeded MongoDB replica set and Cloudinary configured. The `Local` environment uses `http://127.0.0.1:3000/api` by default. Update `baseUrl` if the backend uses a different port.
+2. Set the following variables in `bruno/.env` or in the Bruno process environment. Git ignores `bruno/.env`.
 
-   | Biến | Tài khoản seed |
+   | Variable | Seed account |
    | --- | --- |
    | `BRUNO_ADMIN_PASSWORD` | `admin00@technews.com` |
    | `BRUNO_MANAGER_PASSWORD` | `manager00@technews.com` |
    | `BRUNO_USER_PASSWORD` | `user00@technews.com` |
 
-3. Trong Bruno, mở thư mục `bruno`, chọn `Local`, rồi chạy riêng thư mục `Suite` theo thứ tự. Có thể chạy bằng CLI từ thư mục gốc của repo.
+3. In Bruno, open the `bruno` collection, select `Local`, and run the `Suite` folder in order. To use the CLI, run these commands from the repository root.
 
    ```powershell
    Set-Location bruno
    npx.cmd --yes --package=@usebruno/cli@4.4.0 -- bru run Suite --env Local --bail
    ```
 
-Bộ test đăng nhập bằng ba tài khoản seed và follow rồi unfollow `user00` từ tài khoản test mới. Các thao tác ban, đổi vai trò và xóa tài khoản dùng tài khoản tạo riêng theo từng lượt chạy. Dùng database và Cloudinary dành cho dev/test. Nếu dừng giữa chừng, dữ liệu test có thể còn lại. Thông báo và ảnh upload trực tiếp có thể còn sau lượt chạy hoàn tất vì API hiện thiếu endpoint xóa tương ứng.
+The suite signs in with three seed accounts and follows, then unfollows, `user00` from a new test account. Ban, role change, and account deletion requests use an account created for that run. Use a development or test database and Cloudinary account. An interrupted run may leave test data behind. Notifications and standalone image uploads may remain after a completed run because the API has no corresponding delete endpoints.
 
-## Review phân quyền (#5)
+## Review access control (PR #5)
 
-Chạy `Suite` trên backend đã có thay đổi của PR #5. Manager tạo, sửa và xóa danh mục/tag. Administrator tạo thông báo thủ công, còn người nhận đọc thông báo bằng token của chính mình. Các request 75–78 phải trả 403 cho User ghi danh mục/tag hoặc tạo thông báo, và cho Administrator đọc thông báo của người khác.
+Run `Suite` against a backend that includes PR #5. A Manager creates, updates, and deletes categories and tags. An Administrator creates manual notifications, and the recipient lists notifications with their own token. Requests 75–78 expect HTTP 403 when a User tries to create a category, tag, or manual notification, or when an Administrator tries to read another user’s notifications.
 
-## Review dọn ảnh (#6)
+## Review thumbnail cleanup (PR #6)
 
-Chạy backend đã có thay đổi của PR #6 với Cloudinary dev. Trong Bruno, dùng environment cục bộ. Điền `thumbnailReviewToken` từ đăng nhập bằng tài khoản User dev và `thumbnailCategoryId` từ `GET /api/categories`. Giữ token thật trong cấu hình local.
+Start a backend that includes PR #6 with a development Cloudinary account. In your local Bruno environment, set `thumbnailReviewToken` to the JWT of a development User and `thumbnailCategoryId` to an ID from `GET /api/categories`. Keep real tokens in local configuration.
 
-Mở thư mục `Thumbnail Cleanup` và gửi lần lượt năm request. Request 01 tạo bài tạm với ảnh A. Sau request 02, kiểm tra ảnh B không còn trong Media Library. Request 03 xác nhận bài vẫn dùng ảnh A. Sau request 04, kiểm tra ảnh A đã được dọn nếu chỉ bài này sử dụng và ảnh C mở được. Request 05 đọc lại URL ảnh C từ database.
+Open the `Thumbnail Cleanup` folder and send its five requests in order. Request 01 creates a temporary post with image A. After request 02, verify that image B is absent from the Cloudinary Media Library. Request 03 confirms that the post still uses image A. After request 04, confirm that image A was removed if this was its only reference and that image C loads. Request 05 reads image C’s URL back from the database.
 
-Các assertion Bruno kiểm tra HTTP và URL lưu trên bài. Kiểm tra việc xóa tài nguyên trực tiếp trong Cloudinary Media Library. Sau khi ghi nhận kết quả, dọn bài tạm và ảnh C trên môi trường dev.
+Bruno assertions cover the HTTP responses and the image URL stored on the post. Verify asset deletion in the Cloudinary Media Library. After recording the results, remove the temporary post and image C from the development environment.
 
-## Đặt lại mật khẩu qua email
+## Reset a password by email
 
-`Suite` kiểm tra email không tồn tại và mã xác nhận sai. Để kiểm tra luồng thành công, dùng tài khoản riêng và hộp thư test do bạn kiểm soát, với cấu hình gửi email của backend đã hoạt động.
+`Suite` checks an unknown email address and an invalid reset code. To test a successful reset, use a disposable account and a test mailbox you control. Configure the backend to send email before running these requests.
 
-1. Đặt `BRUNO_RESET_EMAIL` rồi chạy request đầu tiên trong thư mục `Mail`.
-2. Lấy mã từ hộp thư, đặt `BRUNO_RESET_CODE` và `BRUNO_RESET_NEW_PASSWORD`, rồi chạy request thứ hai trên cùng tiến trình backend. Request này đổi mật khẩu của tài khoản test.
+1. Set `BRUNO_RESET_EMAIL` and run the first request in the `Mail` folder.
+2. Retrieve the code from the mailbox, set `BRUNO_RESET_CODE` and `BRUNO_RESET_NEW_PASSWORD`, and run the second request against the same backend process. This changes the test account’s password.
