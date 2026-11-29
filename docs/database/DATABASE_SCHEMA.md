@@ -139,6 +139,15 @@ The original design describes notifications for new comments, upvotes on posts o
 
 See the [migration guide](../migrations/NESTJS_BACKEND.md#local-setup) for Docker MongoDB, backend startup, and sample data.
 
+### Seed migration rollback
+
+Rollback drops the seeded `comments`, `posts`, `tags`, `categories`, and `users` collections. The legacy `accounts` collection and its records are retained. Only run the rollback on a disposable development database, since it removes all records in the seeded collections.
+
+```powershell
+npm run build:tooling
+npx migrate-mongo down -f dist/tooling/migrate-mongo-config.cjs
+```
+
 ## Original implementation notes
 
 - The seed design specifies two users per role, with lowercase usernames and numeric suffixes such as `user00` and `admin00`. Roles are uppercase. Seed passwords follow a role-based convention and are stored as bcrypt hashes.

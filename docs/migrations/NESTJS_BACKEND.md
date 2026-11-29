@@ -76,7 +76,7 @@ These items belong to the backend phase. The migration and smoke tests above do 
 - **Remaining access rules.** Define and test permissions for category and tag mutations, comment mutations, and notifications by recipient.
 - **Media cleanup.** Specify cleanup when an upload succeeds and the database write fails.
 - **Comment consistency.** Use the `postId` relationship to reconcile comment deletion, post counters, and notifications. The legacy deletion path queries `comments` and references `commentsID`, neither of which belongs to the current post schema.
-- **Password reset and database rollback.** Define code expiry, attempt limits, and storage for multiple instances. Resolve the duplicate `posts` drop in the legacy rollback and document the role of the legacy `accounts` collection.
+- **Password reset.** Define code expiry, attempt limits, and storage for multiple instances.
 - **Runtime dependencies.** The migration audit reported 19 runtime dependency advisories, including 3 critical. Resolve and verify runtime dependency risk before production.
 
 ## Frontend handoff
