@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { sendResult, InputBody, RouteParams } from '../common/http.js';
-import { JwtAuthGuard } from '../common/auth.guards.js';
+import { AdminOrManagerGuard, JwtAuthGuard } from '../common/auth.guards.js';
 import { TagsService } from './tags.service.js';
 
 @Controller('tags')
@@ -16,7 +16,7 @@ export class TagsController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async createTag(
     @Body() body: InputBody,
     @Res({ passthrough: true }) response: Response,
@@ -25,7 +25,7 @@ export class TagsController {
   }
 
   @Put(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async updateTag(
     @Param() params: RouteParams,
     @Body() body: InputBody,
@@ -35,7 +35,7 @@ export class TagsController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async deleteTag(
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,

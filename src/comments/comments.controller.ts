@@ -28,19 +28,21 @@ export class CommentsController {
   @Put(':id')
   @UseGuards(JwtAuthGuard)
   async updateComment(
+    @CurrentUser() user: AuthenticatedUser,
     @Param() params: RouteParams,
     @Body() body: InputBody,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.updateComment(params, body));
+    return sendResult(response, await this.service.updateComment(params, body, user));
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
   async deleteComment(
+    @CurrentUser() user: AuthenticatedUser,
     @Param() params: RouteParams,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.deleteComment(params));
+    return sendResult(response, await this.service.deleteComment(params, user));
   }
 }

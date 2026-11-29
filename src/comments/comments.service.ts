@@ -1,12 +1,9 @@
-import type { Types } from 'mongoose';
+import mongoose from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { reply, InputBody, AuthenticatedUser, RouteParams } from '../common/http.js';
 import Comment from "../models/commentModel.js";
 import Post from "../models/postModel.js";
 import Notification from "../models/notificationModel.js";
-
-// Older documents can have this field even though it is absent from the current schema.
-type LegacyPost = InstanceType<typeof Post> & { commentsID?: Types.Array<Types.ObjectId> };
 
 @Injectable()
 export class CommentsService {
@@ -35,84 +32,85 @@ export class CommentsService {
 
   async createComment(body: InputBody, user: AuthenticatedUser) {
     const { content, postId } = body;
-
-    if (!content || !postId) {
-      return reply(400, { success: false, message: 'Please enter all fields' });
+    if (typeof content !== 'string' || !content.trim() || !mongoose.isObjectIdOrHexString(postId)) {
+      return reply(400, { success: false, message: 'Content and a valid post ID are required' });
     }
 
     try {
-      const post = await Post.findOne({
-        _id: postId, status: 'APPROVED', isDeleted: { $ne: true },
-      }) as LegacyPost | null;
-      if (!post) return reply(404, { success: false, message: 'Post not found' });
+      return await mongoose.connection.transaction(async (session) => {
+        const post = await Post.findOneAndUpdate(
+          { _id: postId, status: 'APPROVED', isDeleted: { $ne: true } },
+          { $inc: { totalCommentsCount: 1 } },
+          { session },
+        );
+        if (!post) return reply(404, { success: false, message: 'Post not found' });
 
-      const newComment = new Comment({ content, authorId: user._id, postId });
-      await newComment.save();
-      post.commentsID?.push(newComment._id);
-      post.totalCommentsCount += 1;
-      await post.save();
+        const comment = new Comment({ content, authorId: user._id, postId: post._id });
+        await comment.save({ session });
 
-      // Create a notification for the post author
-      if (!post.authorId.equals(user._id)) {
-        const notification = new Notification({
-          userId: post.authorId,
-          message: `User ${user.username} commented on your post.`,
-          type: 'COMMENT',
-          url: `/post/${postId}`,
-          createdAt: new Date()
-        });
-        await notification.save();
-      }
+        if (!post.authorId.equals(user._id)) {
+          await new Notification({
+            userId: post.authorId,
+            commentId: comment._id,
+            message: `User ${user.username} commented on your post.`,
+            type: 'COMMENT',
+            url: `/post/${post._id}`,
+          }).save({ session });
+        }
 
-      // Populate profileId
-      const populatedComment = await newComment.populate({
-        path: 'authorId',
-        select: 'profile'
+        await comment.populate({ path: 'authorId', select: 'profile', options: { session } });
+        return reply(201, { success: true, data: comment });
       });
-
-      return reply(201, { success: true, data: populatedComment });
     } catch (error) {
       console.error(error);
-      return reply(500, { success: false, message: error.message });
+      return reply(500, { success: false, message: 'Server Error' });
     }
   }
 
-  async updateComment(params: RouteParams, body: InputBody) {
+  async updateComment(params: RouteParams, body: InputBody, user: AuthenticatedUser) {
     const { id } = params;
     const { content } = body;
+    if (!mongoose.isObjectIdOrHexString(id)) return this.commentNotFound();
+    if (typeof content !== 'string' || !content.trim()) {
+      return reply(400, { success: false, message: 'Content is required' });
+    }
 
     try {
-      const updatedComment = await Comment.findByIdAndUpdate(id, { content }, { new: true });
-      return reply(200, { success: true, data: updatedComment });
+      const data = await Comment.findOneAndUpdate(
+        { _id: id, authorId: user._id },
+        { content, updatedAt: new Date() },
+        { new: true, runValidators: true },
+      );
+      return data ? reply(200, { success: true, data }) : this.commentNotFound();
     } catch (error) {
       console.error(error);
       return reply(500, { success: false, message: 'Server Error' });
     }
   }
 
-  async deleteComment(params: RouteParams) {
+  async deleteComment(params: RouteParams, user: AuthenticatedUser) {
     const { id } = params;
+    if (!mongoose.isObjectIdOrHexString(id)) return this.commentNotFound();
+    const filter = user.role === 'USER' ? { _id: id, authorId: user._id } : { _id: id };
 
     try {
-      const comment = await Comment.findByIdAndDelete(id);
+      return await mongoose.connection.transaction(async (session) => {
+        const comment = await Comment.findOneAndDelete(filter, { session });
+        if (!comment) return this.commentNotFound();
 
-      if (!comment) {
-        return reply(404, { success: false, message: 'Comment not found' });
-      }
+        const totalCommentsCount = await Comment.countDocuments({ postId: comment.postId }).session(session);
+        await Post.updateOne({ _id: comment.postId }, { totalCommentsCount }, { session });
+        await Notification.deleteMany({ commentId: comment._id }, { session });
 
-      // Tìm bài viết chứa bình luận này
-      const post = await Post.findOne({ comments: id }) as LegacyPost;
-
-      if (post) {
-        post.commentsID.pull(comment._id);
-        post.totalCommentsCount -= 1;
-        await post.save();
-      }
-
-      return reply(200, { success: true, message: 'Comment deleted' });
+        return reply(200, { success: true, message: 'Comment deleted' });
+      });
     } catch (error) {
       console.error(error);
       return reply(500, { success: false, message: 'Server Error' });
     }
+  }
+
+  private commentNotFound() {
+    return reply(404, { success: false, message: 'Comment not found' });
   }
 }
