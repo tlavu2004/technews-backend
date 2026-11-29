@@ -1,0 +1,24 @@
+meta {
+  name: Delete fixture user
+  type: http
+  seq: 73
+}
+
+delete {
+  url: {{baseUrl}}/users/{{fixtureId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{adminToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.message).to.equal("User deleted");
+  });
+}

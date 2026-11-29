@@ -1,0 +1,32 @@
+meta {
+  name: Send reset code to test mailbox
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/auth/forgot-password
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": ""
+  }
+}
+
+script:pre-request {
+  const email = bru.getProcessEnv("BRUNO_RESET_EMAIL");
+  if (!email) throw new Error("Set BRUNO_RESET_EMAIL to a controlled disposable account.");
+  req.setBody({ email });
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.message).to.equal("Verification code sent");
+  });
+}

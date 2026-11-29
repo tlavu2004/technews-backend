@@ -1,0 +1,34 @@
+meta {
+  name: Replace thumbnail A with thumbnail C
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/posts/{{thumbnailPostId}}
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{thumbnailReviewToken}}
+}
+
+body:multipart-form {
+  thumbnail: @file(fixtures/pixel.png)
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    bru.setVar("replacementThumbnail", res.getBody().data.thumbnail);
+  }
+}
+
+tests {
+  test("Thumbnail cleanup response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const thumbnail = res.getBody().data.thumbnail;
+    expect(thumbnail).to.be.a("string");
+    expect(thumbnail).not.to.equal(bru.getVar("originalThumbnail"));
+  });
+}

@@ -1,0 +1,22 @@
+meta {
+  name: Reject notification read by non-recipient
+  type: http
+  seq: 78
+}
+
+get {
+  url: {{baseUrl}}/notifications/{{userId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{adminToken}}
+}
+
+tests {
+  test("Reject with HTTP 403", function () {
+    expect(res.getStatus()).to.equal(403);
+    expect(res.getBody().success).to.equal(false);
+  });
+}

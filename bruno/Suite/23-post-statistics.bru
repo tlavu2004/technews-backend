@@ -1,0 +1,24 @@
+meta {
+  name: Post statistics
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/users/statistics/posts
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{managerToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.postStats).to.have.all.keys("approved", "pending", "rejected");
+  });
+}
