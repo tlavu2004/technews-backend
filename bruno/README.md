@@ -22,6 +22,10 @@ Collection bao phủ 48 endpoint dưới `/api`. Thư mục `Suite` chạy theo 
 
 Bộ test đăng nhập bằng ba tài khoản seed và follow rồi unfollow `user00` từ tài khoản test mới. Các thao tác ban, đổi vai trò và xóa tài khoản dùng tài khoản tạo riêng theo từng lượt chạy. Dùng database và Cloudinary dành cho dev/test. Nếu dừng giữa chừng, dữ liệu test có thể còn lại. Thông báo và ảnh upload trực tiếp có thể còn sau lượt chạy hoàn tất vì API hiện thiếu endpoint xóa tương ứng.
 
+## Review phân quyền (#5)
+
+Chạy `Suite` trên backend đã có thay đổi của PR #5. Manager tạo, sửa và xóa danh mục/tag. Administrator tạo thông báo thủ công, còn người nhận đọc thông báo bằng token của chính mình. Các request 75–78 phải trả 403 cho User ghi danh mục/tag hoặc tạo thông báo, và cho Administrator đọc thông báo của người khác.
+
 ## Đặt lại mật khẩu qua email
 
 `Suite` kiểm tra email không tồn tại và mã xác nhận sai. Để kiểm tra luồng thành công, dùng tài khoản riêng và hộp thư test do bạn kiểm soát, với cấu hình gửi email của backend đã hoạt động.
