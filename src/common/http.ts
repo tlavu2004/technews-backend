@@ -6,7 +6,7 @@ import type User from '../models/userModel.js';
 export type InputBody = Record<string, any>;
 export type RouteParams = Record<string, string>;
 export type QueryParams = Record<string, string>;
-export type UploadedImage = Pick<Express.Multer.File, 'path'>;
+export type UploadedImage = Pick<Express.Multer.File, 'path' | 'filename'>;
 
 export type AuthenticatedUser = InstanceType<typeof User>;
 

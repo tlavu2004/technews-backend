@@ -15,6 +15,13 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   process.env.JWT_SECRET = randomUUID();
 
   const uploaded: cloudinary.UploadApiOptions[] = [];
+  const destroyed: string[] = [];
+  let failDestroy = false;
+  t.mock.method(cloudinary.v2.uploader, 'destroy', async (publicId: string) => {
+    destroyed.push(publicId);
+    if (failDestroy) throw new Error('Test Cloudinary cleanup failure');
+    return { result: 'ok' };
+  });
   t.mock.method(cloudinary.v2.uploader, 'upload_stream', (
     options: cloudinary.UploadApiOptions,
     callback: (error: null, response: Pick<cloudinary.UploadApiResponse, 'secure_url' | 'public_id' | 'bytes'>) => void,
@@ -134,7 +141,34 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
       body: image('thumbnail'), token: author.token,
     });
     assert.equal(updated.data.thumbnail, 'https://example.test/4.png');
+    assert.equal(updated.data.thumbnailPublicId, undefined);
+    assert.deepEqual(destroyed, [uploaded[2].public_id]);
     assert.ok(uploaded.every((options) => options.folder === 'TechNew/Blog'));
+  });
+
+  await t.test('post thumbnail cleanup keeps committed images and removes failed uploads', async () => {
+    const invalidCreate = image('thumbnail');
+    invalidCreate.append('title', 'Incomplete');
+    await request('POST', '/posts', 400, { ...author, body: invalidCreate });
+    assert.equal(destroyed.at(-1), uploaded.at(-1).public_id);
+
+    const before = (await request('GET', '/posts/' + postId, 200, author)).data.thumbnail;
+    const invalidUpdate = image('thumbnail');
+    invalidUpdate.append('categoryId', 'not-an-object-id');
+    await request('PUT', '/posts/' + postId, 500, { ...author, body: invalidUpdate });
+    assert.equal(destroyed.at(-1), uploaded.at(-1).public_id);
+    assert.equal((await request('GET', '/posts/' + postId, 200, author)).data.thumbnail, before);
+
+    const previousPublicId = uploaded[3].public_id;
+    failDestroy = true;
+    try {
+      const replacement = await request('PUT', '/posts/' + postId, 200, { ...author, body: image('thumbnail') });
+      assert.equal(destroyed.at(-1), previousPublicId);
+      assert.equal(replacement.data.thumbnail, 'https://example.test/' + uploaded.length + '.png');
+      assert.equal((await request('GET', '/posts/' + postId, 200, author)).data.thumbnail, replacement.data.thumbnail);
+    } finally {
+      failDestroy = false;
+    }
   });
 
   await t.test('post visibility, moderation, and ownership', async () => {

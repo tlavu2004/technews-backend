@@ -74,7 +74,7 @@ The HTTP suite creates and removes its own local test database. Set `MONGODB_POR
 These items belong to the backend phase. The migration and smoke tests above do not close them.
 
 - **Remaining access rules.** Define and test permissions for category and tag mutations, comment mutations, and notifications by recipient.
-- **Media cleanup.** Specify cleanup when an upload succeeds and the database write fails.
+- Post thumbnail writes track the Cloudinary public ID internally. The backend attempts to remove an unattached upload after a failed write and removes the previously owned thumbnail after a successful replacement, provided no post still references it. Existing images without ownership metadata and standalone uploads are retained. Cleanup errors are logged and require operator follow-up. Uncertain commits are also logged for follow-up.
 - **Comment consistency.** Use the `postId` relationship to reconcile comment deletion, post counters, and notifications. The legacy deletion path queries `comments` and references `commentsID`, neither of which belongs to the current post schema.
 - **Password reset.** Define code expiry, attempt limits, and storage for multiple instances.
 - **Runtime dependencies.** The migration audit reported 19 runtime dependency advisories, including 3 critical. Resolve and verify runtime dependency risk before production.
