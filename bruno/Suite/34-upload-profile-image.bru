@@ -1,0 +1,28 @@
+meta {
+  name: Upload profile image
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{baseUrl}}/users/upload
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:multipart-form {
+  upload: @file(fixtures/pixel.png)
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.url).to.match(/^https?:\/\//);
+  });
+}

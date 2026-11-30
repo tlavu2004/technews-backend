@@ -1,0 +1,30 @@
+meta {
+  name: Update pending post
+  type: http
+  seq: 39
+}
+
+put {
+  url: {{baseUrl}}/posts/{{postId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:json {
+  {
+    "title": "Bruno post {{runId}} updated"
+  }
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.title).to.equal("Bruno post " + bru.getVar("runId") + " updated");
+  });
+}

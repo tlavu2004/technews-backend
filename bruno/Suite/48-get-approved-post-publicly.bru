@@ -1,0 +1,20 @@
+meta {
+  name: Get approved post publicly
+  type: http
+  seq: 48
+}
+
+get {
+  url: {{baseUrl}}/posts/{{postId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data._id).to.equal(bru.getVar("postId"));
+  });
+}

@@ -1,0 +1,24 @@
+meta {
+  name: Toggle post downvote
+  type: http
+  seq: 53
+}
+
+patch {
+  url: {{baseUrl}}/posts/{{postId}}/downvote
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.post.downvotesCount).to.equal(1);
+  });
+}

@@ -7,6 +7,8 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
 import User from '../src/models/userModel.js';
+import Post from '../src/models/postModel.js';
+import Notification from '../src/models/notificationModel.js';
 
 test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   delete process.env.MONGODB_URI;
@@ -122,8 +124,12 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     });
     assert.equal(profileImage.url, 'https://example.test/2.png');
 
+    await request('GET', '/categories', 200);
+    await request('GET', '/tags', 200);
+    await request('POST', '/categories', 403, author);
+    await request('POST', '/tags', 403, author);
     const category = await request('POST', '/categories', 201, {
-      token: author.token, body: { name: 'Backend', slug: 'backend', isActive: true },
+      token: manager.token, body: { name: 'Backend', slug: 'backend', isActive: true },
     });
     const form = image('thumbnail');
     form.append('title', 'NestJS phase one');
@@ -221,7 +227,34 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     await request('PATCH', path + '/upvote', 200, other);
     await request('PATCH', path + '/bookmark', 200, other);
 
-    await request('POST', '/comments', 201, { ...other, body: { postId, content: 'Comment' } });
+    const commentRequest = { ...other, body: { postId, content: 'Comment' } };
+    const comment = (await request('POST', '/comments', 201, commentRequest)).data;
+    assert.equal((await Post.findById(postId)).totalCommentsCount, 1);
+    const commentPath = '/comments/' + comment._id;
+    await request('PUT', commentPath, 404, { ...author, body: { content: 'Unauthorized' } });
+    await request('PUT', commentPath, 200, { ...other, body: { content: 'Edited' } });
+    await request('DELETE', commentPath, 404, author);
+    const notificationsPath = '/notifications/' + author.user._id;
+    await request('GET', notificationsPath, 403, other);
+    await request('GET', notificationsPath, 403, manager);
+    assert.equal((await request('GET', notificationsPath, 200, author)).data.length, 1);
+    await request('POST', '/notifications', 403, other);
+
+    const failUpdate = t.mock.method(Post, 'updateOne', () => { throw Error('Test rollback'); });
+    try {
+      await request('DELETE', commentPath, 500, manager);
+    } finally {
+      failUpdate.mock.restore();
+    }
+    assert.equal((await Post.findById(postId)).totalCommentsCount, 1);
+    assert.equal(await Notification.countDocuments({ commentId: comment._id }), 1);
+    assert.equal((await request('GET', '/comments', 200)).data[0]._id, comment._id);
+
+    await request('DELETE', commentPath, 200, manager);
+    await request('DELETE', commentPath, 404, manager);
+    assert.equal((await Post.findById(postId)).totalCommentsCount, 0);
+    assert.equal((await request('GET', notificationsPath, 200, author)).data.length, 0);
+    await request('POST', '/comments', 201, commentRequest);
     assert.equal((await request('GET', '/comments', 200)).data.length, 1);
 
     const edited = await request('PUT', path, 200, {

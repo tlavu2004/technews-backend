@@ -1,0 +1,40 @@
+meta {
+  name: Create postId fixture
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{baseUrl}}/posts
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:multipart-form {
+  thumbnail: @file(fixtures/pixel.png)
+  title: Bruno post {{runId}}
+  content: Bruno API test fixture
+  categoryId: {{categoryId}}
+  tags: []
+}
+
+script:post-response {
+  if (res.getStatus() === 201) {
+    const body = res.getBody();
+    bru.setVar("postId", body.data._id);
+  }
+}
+
+tests {
+  test("HTTP 201 and response contract", function () {
+    expect(res.getStatus()).to.equal(201);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.status).to.equal("PENDING");
+    expect(body.data.authorId).to.equal(bru.getVar("fixtureId"));
+  });
+}

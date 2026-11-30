@@ -1,0 +1,30 @@
+meta {
+  name: Update fixture profile
+  type: http
+  seq: 19
+}
+
+put {
+  url: {{baseUrl}}/users/{{fixtureId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{fixtureToken}}
+}
+
+body:json {
+  {
+    "username": "bruno-updated-{{runId}}"
+  }
+}
+
+tests {
+  test("HTTP 200 and response contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.success).to.equal(true);
+    expect(body.data.username).to.equal("bruno-updated-" + bru.getVar("runId"));
+  });
+}

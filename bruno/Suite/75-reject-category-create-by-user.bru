@@ -1,0 +1,29 @@
+meta {
+  name: Reject category creation by User
+  type: http
+  seq: 75
+}
+
+post {
+  url: {{baseUrl}}/categories
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{userToken}}
+}
+
+body:json {
+  {
+    "name": "Unauthorized",
+    "slug": "unauthorized-bruno-category"
+  }
+}
+
+tests {
+  test("Reject with HTTP 403", function () {
+    expect(res.getStatus()).to.equal(403);
+    expect(res.getBody().success).to.equal(false);
+  });
+}

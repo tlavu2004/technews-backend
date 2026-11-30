@@ -1,0 +1,26 @@
+meta {
+  name: Reject unknown reset email
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/auth/forgot-password
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "missing-{{runId}}@example.test"
+  }
+}
+
+tests {
+  test("HTTP 400 and response contract", function () {
+    expect(res.getStatus()).to.equal(400);
+    const body = res.getBody();
+    expect(body.success).to.equal(false);
+    expect(body.message).to.equal("User not found");
+  });
+}

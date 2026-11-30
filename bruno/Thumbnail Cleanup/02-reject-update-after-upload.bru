@@ -1,0 +1,27 @@
+meta {
+  name: Reject update with thumbnail B and invalid category
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{baseUrl}}/posts/{{thumbnailPostId}}
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{thumbnailReviewToken}}
+}
+
+body:multipart-form {
+  thumbnail: @file(fixtures/pixel.png)
+  categoryId: not-an-object-id
+}
+
+tests {
+  test("Thumbnail cleanup response contract", function () {
+    expect(res.getStatus()).to.equal(500);
+    expect(res.getBody().success).to.equal(false);
+  });
+}
