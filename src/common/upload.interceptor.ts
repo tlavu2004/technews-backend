@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import multer from 'multer';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { reply, UploadedImage } from './http.js';
 
 const allowedTypes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif']);
@@ -39,7 +40,8 @@ const upload = multer({
       return {
         folder: 'TechNew/Blog',
         format: format === '.png' || format === '.gif' ? format.slice(1) : 'jpg',
-        public_id: Date.now() + '-' + path.basename(file.originalname, extension),
+        public_id: randomUUID(),
+        overwrite: false,
       };
     },
   }),

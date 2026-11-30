@@ -1,3 +1,4 @@
+import cloudinary from 'cloudinary';
 import { Injectable } from '@nestjs/common';
 import { reply, QueryParams, InputBody, RouteParams, UploadedImage, AuthenticatedUser } from '../common/http.js';
 import Post from "../models/postModel.js";
@@ -140,11 +141,14 @@ export class PostsService {
 
 
   async createPost(body: InputBody, file: UploadedImage | undefined, user: AuthenticatedUser) {
-    const session = await mongoose.startSession();
-    session.startTransaction();
+    let session: mongoose.ClientSession | undefined;
+    let committed = false;
+    let uncertainCommit = false;
 
     try {
-        const { title, content, categoryId, tags } = body;
+        session = await mongoose.startSession();
+        session.startTransaction();
+        const { title, content, categoryId, tags = [] } = body;
         const thumbnail = file ? file.path : null;
 
         if (!title || !thumbnail || !content || !categoryId) {
@@ -177,6 +181,7 @@ export class PostsService {
             title,
             content,
             thumbnail,
+            thumbnailPublicId: file?.filename,
             categoryId,
             tagsId: tagIds,
             authorId: user._id,
@@ -185,15 +190,25 @@ export class PostsService {
         await newPost.save({ session });
 
         await session.commitTransaction();
+        committed = true;
 
         return reply(201, { success: true, data: newPost });
     } catch (error) {
-        if (session.inTransaction()) await session.abortTransaction();
+        uncertainCommit = error instanceof mongoose.mongo.MongoError && error.hasErrorLabel('UnknownTransactionCommitResult');
+        if (session?.inTransaction()) await session.abortTransaction();
 
         console.error(error);
         return reply(500, { success: false, message: error.message });
     } finally {
-        await session.endSession();
+        try {
+            await session?.endSession();
+        } finally {
+            if (uncertainCommit && file) {
+                console.warn('Thumbnail cleanup skipped after uncertain transaction commit', file.filename);
+            } else if (!committed) {
+                await this.removeUnreferencedThumbnail(file);
+            }
+        }
     }
   }
 
@@ -204,13 +219,18 @@ export class PostsService {
     const post: InputBody = { title, content, categoryId, thumbnail: file?.path ?? thumbnail };
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
+        await this.removeUnreferencedThumbnail(file);
         return reply(404, { success: false, message: 'Invalid Post ID' });
     }
 
-    const session = await mongoose.startSession();
-    session.startTransaction();
+    let previousImage: UploadedImage | undefined;
+    let session: mongoose.ClientSession | undefined;
+    let committed = false;
+    let uncertainCommit = false;
 
     try {
+        session = await mongoose.startSession();
+        session.startTransaction();
         // Check and add new tags if they are not available
         const requestedTags = tags ?? [];
         const tagIds = [];
@@ -228,33 +248,69 @@ export class PostsService {
         if (tags !== undefined) post.tagsId = tagIds;
 
         const filter = { _id: id, isDeleted: { $ne: true }, ...(user.role === 'USER' ? { authorId: user._id } : {}) };
-        if (user.role === 'USER') {
-            const current = await Post.findOne(filter).session(session);
-            if (!current) {
-                await session.abortTransaction();
-                return reply(404, { success: false, message: 'Post not found' });
-            }
-            if (current.status === 'APPROVED' && Object.values(post).some(value => value !== undefined)) {
-                post.status = 'PENDING';
-            }
+        const current = await Post.findOne(filter).select('+thumbnailPublicId').session(session);
+        if (!current) {
+            await session.abortTransaction();
+            return reply(404, { success: false, message: 'Post not found' });
         }
 
-        const updatedPost = await Post.findOneAndUpdate(filter, post, { new: true, runValidators: true }).session(session);
+        if (user.role === 'USER' && current.status === 'APPROVED' && Object.values(post).some(value => value !== undefined)) {
+            post.status = 'PENDING';
+        }
+
+        const changedThumbnail = post.thumbnail !== undefined && post.thumbnail !== current.thumbnail;
+        if (changedThumbnail && current.thumbnailPublicId) {
+            previousImage = { path: current.thumbnail, filename: current.thumbnailPublicId };
+        }
+        if (file) post.thumbnailPublicId = file.filename;
+        const update = changedThumbnail && !file
+            ? { $set: post, $unset: { thumbnailPublicId: 1 } }
+            : { $set: post };
+        const updatedPost = await Post.findOneAndUpdate(filter, update, { new: true, runValidators: true }).session(session);
         if (!updatedPost) {
             await session.abortTransaction();
             return reply(404, { success: false, message: 'Post not found' });
         }
 
         await session.commitTransaction();
+        committed = true;
 
         return reply(200, { success: true, data: updatedPost });
     } catch (error) {
-        if (session.inTransaction()) await session.abortTransaction();
+        uncertainCommit = error instanceof mongoose.mongo.MongoError && error.hasErrorLabel('UnknownTransactionCommitResult');
+        if (session?.inTransaction()) await session.abortTransaction();
 
         console.error(error);
         return reply(500, { success: false, message: error.message });
     } finally {
-        await session.endSession();
+        try {
+            await session?.endSession();
+        } finally {
+            if (uncertainCommit && file) {
+                console.warn('Thumbnail cleanup skipped after uncertain transaction commit', file.filename);
+            } else if (!committed) {
+                await this.removeUnreferencedThumbnail(file);
+            } else {
+                await this.removeUnreferencedThumbnail(previousImage);
+            }
+        }
+    }
+  }
+
+  private async removeUnreferencedThumbnail(image?: UploadedImage) {
+    if (!image?.filename) return;
+
+    try {
+      const referenced = await Post.exists({
+        $or: [{ thumbnailPublicId: image.filename }, { thumbnail: image.path }],
+      });
+      if (referenced) return;
+      const result = await cloudinary.v2.uploader.destroy(image.filename, { invalidate: true });
+      if (result.result !== 'ok' && result.result !== 'not found') {
+        console.warn('Cloudinary thumbnail cleanup did not succeed', image.filename, result.result);
+      }
+    } catch (error) {
+      console.error('Cloudinary thumbnail cleanup failed', image.filename, error);
     }
   }
 
