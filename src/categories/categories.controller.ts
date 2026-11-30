@@ -18,7 +18,7 @@ export class CategoriesController {
   @Post()
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async createCategory(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.createCategory(body));
@@ -28,7 +28,7 @@ export class CategoriesController {
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async updateCategory(
     @Param() params: RouteParams,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.updateCategory(params, body));

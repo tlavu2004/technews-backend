@@ -2,7 +2,7 @@ import { CallHandler, ExecutionContext, HttpException, mixin, NestInterceptor } 
 import cloudinary from 'cloudinary';
 import type { Request, Response } from 'express';
 import multer from 'multer';
-import { CloudinaryStorage } from 'multer-storage-cloudinary';
+import { pipeline } from 'node:stream';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { reply, UploadedImage } from './http.js';
@@ -31,20 +31,50 @@ export function CloudinaryImageInterceptor(field: string) {
   return mixin(ImageInterceptor);
 }
 
+const storage: multer.StorageEngine = {
+  _handleFile(_request, file, done) {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const format = extension === '.png' || extension === '.gif' ? extension.slice(1) : 'jpg';
+    let settled = false;
+
+    const stream = cloudinary.v2.uploader.upload_stream({
+      folder: 'TechNew/Blog',
+      format,
+      public_id: randomUUID(),
+      overwrite: false,
+    }, (error, result) => {
+      if (settled) {
+        if (result?.public_id) {
+          void cloudinary.v2.uploader.destroy(result.public_id, { invalidate: true })
+            .catch(() => console.error('Could not remove an interrupted Cloudinary upload', result.public_id));
+        }
+        return;
+      }
+      settled = true;
+      if (error || !result) return done(error ?? new Error('Cloudinary returned no image'));
+      done(null, { path: result.secure_url, filename: result.public_id, size: result.bytes });
+    });
+
+    pipeline(file.stream, stream, (error) => {
+      if (!error || settled) return;
+      settled = true;
+      done(error);
+    });
+  },
+
+  _removeFile(_request, file, done) {
+    if (!file.filename) return done(null);
+    void cloudinary.v2.uploader.destroy(file.filename, { invalidate: true }).then(
+      (result) => {
+        done(['ok', 'not found'].includes(result.result) ? null : new Error('Cloudinary image removal failed'));
+      },
+      (error) => done(error),
+    );
+  },
+};
+
 const upload = multer({
-  storage: new CloudinaryStorage({
-    cloudinary: cloudinary.v2,
-    params: (_request, file) => {
-      const extension = path.extname(file.originalname);
-      const format = extension.toLowerCase();
-      return {
-        folder: 'TechNew/Blog',
-        format: format === '.png' || format === '.gif' ? format.slice(1) : 'jpg',
-        public_id: randomUUID(),
-        overwrite: false,
-      };
-    },
-  }),
+  storage,
   limits: { fileSize: 5 * 1024 * 1024 * 1024 },
   fileFilter: (_request, file, callback) => {
     if (!allowedTypes.has(file.mimetype)) {

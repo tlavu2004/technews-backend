@@ -14,7 +14,7 @@ export class PostsController {
   async searchPosts(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Query() query: QueryParams,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.searchPosts(query, body, user));
@@ -42,7 +42,7 @@ export class PostsController {
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(CloudinaryImageInterceptor('thumbnail'))
   async createPost(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @UploadedFile() file: UploadedImage | undefined,
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) response: Response,
@@ -54,7 +54,7 @@ export class PostsController {
   @UseGuards(JwtAuthGuard)
   async deleteMultiplePosts(
     @CurrentUser() user: AuthenticatedUser,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.deleteMultiplePosts(body, user));
@@ -92,7 +92,7 @@ export class PostsController {
   async updatePost(
     @CurrentUser() user: AuthenticatedUser,
     @Param() params: RouteParams,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @UploadedFile() file: UploadedImage | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -169,7 +169,7 @@ export class PostsController {
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async rejectPost(
     @Param() params: RouteParams,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.rejectPost(params, body));
@@ -179,7 +179,7 @@ export class PostsController {
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async updatePostStatus(
     @Param() params: RouteParams,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.updatePostStatus(params, body));

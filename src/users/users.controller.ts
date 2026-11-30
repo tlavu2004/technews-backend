@@ -56,7 +56,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard, UserSelfGuard)
   async updateUser(
     @Param() params: RouteParams,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.updateUser(params, body));
@@ -102,7 +102,7 @@ export class UsersController {
   @Post('change-password')
   @UseGuards(JwtAuthGuard)
   async changePassword(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) response: Response,
   ) {

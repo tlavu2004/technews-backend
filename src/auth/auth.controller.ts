@@ -10,7 +10,7 @@ export class AuthController {
 
   @Post('signup')
   async signup(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.signup(body));
@@ -18,7 +18,7 @@ export class AuthController {
 
   @Post('signin')
   async signin(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.signin(body));
@@ -26,7 +26,7 @@ export class AuthController {
 
   @Post('forgot-password')
   async forgotPassword(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.forgotPassword(body));
@@ -34,7 +34,7 @@ export class AuthController {
 
   @Post('reset-password')
   async resetPassword(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.resetPassword(body));

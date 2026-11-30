@@ -18,7 +18,7 @@ export class TagsController {
   @Post()
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async createTag(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.createTag(body));
@@ -28,7 +28,7 @@ export class TagsController {
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async updateTag(
     @Param() params: RouteParams,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.updateTag(params, body));

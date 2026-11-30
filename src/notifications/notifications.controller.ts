@@ -11,7 +11,7 @@ export class NotificationsController {
   @Post()
   @UseGuards(JwtAuthGuard, AdminGuard)
   async createNotification(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.createNotification(body));

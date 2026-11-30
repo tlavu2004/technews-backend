@@ -59,7 +59,7 @@ export class OptionalJwtAuthGuard extends JwtAuthGuard {
 export class UserSelfGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
     const { params, user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    if (user?._id.equals(params.id)) return true;
+    if (typeof params.id === 'string' && user?._id.equals(params.id)) return true;
     throw new HttpException({ success: false, message: 'Access denied. Account owner required.' }, 403);
   }
 }
@@ -98,7 +98,7 @@ export class AdminGuard implements CanActivate {
 export class PostAuthorGuard implements CanActivate {
   async canActivate(context: ExecutionContext) {
     const { params, user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    if (!isValidObjectId(params.id)) {
+    if (typeof params.id !== 'string' || !isValidObjectId(params.id)) {
       throw new HttpException({ success: false, message: 'Invalid Post ID' }, 404);
     }
     let post: InstanceType<typeof Post> | null;
