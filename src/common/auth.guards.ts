@@ -15,10 +15,12 @@ export class JwtAuthGuard implements CanActivate {
       throw new HttpException({ success: false, message: 'No token provided' }, 401);
     }
 
+    let tokenVersion: unknown;
     let user: InstanceType<typeof User> | null;
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET) as jwt.JwtPayload;
       user = await User.findById(decoded.id);
+      tokenVersion = decoded.tokenVersion ?? 0;
     } catch (error) {
       if (error instanceof jwt.TokenExpiredError) {
         throw new HttpException({
@@ -32,6 +34,9 @@ export class JwtAuthGuard implements CanActivate {
 
     if (!user) {
       throw new HttpException({ success: false, message: 'User not found' }, 404);
+    }
+    if (tokenVersion !== (user.tokenVersion ?? 0)) {
+      throw new HttpException({ success: false, message: 'Session expired, please login again', isExpired: true }, 401);
     }
     if (user.isBanned) {
       throw new HttpException({ success: false, message: 'Your account has been banned' }, 403);

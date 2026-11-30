@@ -6,10 +6,20 @@ const profileSchema = new mongoose.Schema({
   bio: { type: String, required: true }
 });
 
+const passwordResetSchema = new mongoose.Schema({
+  nonce: { type: String, required: true },
+  digest: { type: String, required: true },
+  issuedAt: { type: Date, required: true },
+  expiresAt: { type: Date, required: true },
+  attempts: { type: Number, required: true },
+}, { _id: false });
+
 const userSchema = new mongoose.Schema({
   username: { type: String, required: true, unique: true },
   email: { type: String, required: true, unique: true },
   passwordHash: { type: String, required: true },
+  tokenVersion: { type: Number, default: 0 },
+  passwordReset: { type: passwordResetSchema, select: false },
   role: { type: String, enum: ['USER', 'MANAGER', 'ADMIN'], default: 'USER' },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
@@ -26,6 +36,8 @@ const userSchema = new mongoose.Schema({
 userSchema.set('toJSON', {
   transform(_document, result) {
     delete result.passwordHash;
+    delete result.tokenVersion;
+    delete result.passwordReset;
     return result;
   },
 });

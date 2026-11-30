@@ -1,20 +1,19 @@
+import { Injectable } from '@nestjs/common';
 import nodemailer from 'nodemailer';
 
-const transporter = nodemailer.createTransport({
+@Injectable()
+export class PasswordResetMailer {
+  private readonly transporter = nodemailer.createTransport({
     service: 'gmail',
-    auth: {
-        user: process.env.GMAIL_USER,
-        pass: process.env.GMAIL_PASS
-    }
-});
+    auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_PASS },
+  });
 
-export const sendEmail = (to: string, subject: string, text: string) => {
-    const mailOptions = {
-        from: process.env.GMAIL_USER,
-        to,
-        subject,
-        text
-    };
-
-    return transporter.sendMail(mailOptions);
-};
+  async sendCode(to: string, code: string): Promise<void> {
+    await this.transporter.sendMail({
+      from: process.env.GMAIL_USER,
+      to,
+      subject: 'Password Reset Verification Code',
+      text: `Your verification code is: ${code}\nThis code expires in 10 minutes.`,
+    });
+  }
+}

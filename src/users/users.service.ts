@@ -1,3 +1,5 @@
+import bcrypt from 'bcrypt';
+import { isValidNewPassword, newPasswordMessage } from '../auth/password-policy.js';
 import type { Types } from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { reply, QueryParams, RouteParams, InputBody, AuthenticatedUser } from '../common/http.js';
@@ -54,6 +56,34 @@ export class UsersService {
         success: false,
         message: 'Error loading accounts'
       });
+    }
+  }
+
+  async changePassword(body: InputBody, user: AuthenticatedUser) {
+    const { currentPassword, newPassword } = body;
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return reply(400, { success: false, message: 'Current password is required' });
+    }
+    if (!isValidNewPassword(newPassword)) {
+      return reply(400, { success: false, message: newPasswordMessage });
+    }
+
+    try {
+      if (!await bcrypt.compare(currentPassword, user.passwordHash)) {
+        return reply(400, { success: false, message: 'Incorrect current password' });
+      }
+      const passwordHash = await bcrypt.hash(newPassword, 10);
+      const updated = await User.updateOne(
+        { _id: user._id, passwordHash: user.passwordHash, isBanned: { $ne: true } },
+        { $set: { passwordHash, updatedAt: new Date() }, $inc: { tokenVersion: 1 }, $unset: { passwordReset: 1 } },
+      );
+      if (updated.modifiedCount !== 1) {
+        return reply(401, { success: false, message: 'Session expired, please login again', isExpired: true });
+      }
+      return reply(200, { success: true, message: 'Password changed successfully' });
+    } catch (error) {
+      console.error(error);
+      return reply(500, { success: false, message: 'Internal Server Error' });
     }
   }
 
