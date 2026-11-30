@@ -1,0 +1,35 @@
+# Frontend integration handoff
+
+The backend baseline is `b6dca0e` on `main`, which includes the NestJS migration, access control, thumbnail cleanup, password lifecycle, and runtime dependency updates.
+
+## Local setup
+
+Start Docker and run `npm ci`, `npm run db:up`, and `npm run dev` in the backend repository. Configure `.env` using the migration guide. Use a seeded development database when testing multiple roles and configured development accounts for Cloudinary and Gmail.
+
+Set `VITE_API_BASE_URL=http://localhost:3000/api` in the frontend environment when using the default backend port. Use the same prefix for public and protected routes. See the [backend setup and endpoint inventory](../migrations/NESTJS_BACKEND.md).
+
+## Integration checklist
+
+| Area | Frontend work | Acceptance check |
+| --- | --- | --- |
+| Session handling | Send `Authorization: Bearer <token>` on protected requests and on optional-auth requests that need access to drafts or personal data. On a protected 401 with `isExpired: true`, clear the saved token and user and prompt for sign-in. | Confirm that signed-out users can browse approved posts and that a revoked token no longer works after a password update. |
+| Edit Profile | Replace the legacy `POST /api/users/reset-password` call with `POST /api/users/change-password`. Send the bearer token and JSON with `currentPassword` and `newPassword`. | A wrong current password returns 400. A successful change returns 200 and requires signing in with the new password. |
+| Forgot Password | Use `POST /api/auth/forgot-password` with `email`, then `POST /api/auth/reset-password` with `email`, `code`, and `newPassword`. Show the generic request success message. Codes expire in 10 minutes, allow five wrong attempts, and have a 60-second resend cooldown. New passwords must contain at least eight characters and at most 72 UTF-8 bytes. | Verify delivery to a controlled mailbox, reset with the code, and sign in again. Invalid, expired, exhausted, and reused codes return 400. |
+| Post search and detail | Attach the bearer token in the search hook for My Posts, bookmarks, and moderation. Send it on detail and comment-list requests when opening an unpublished post. Bookmark search uses the signed-in user's ID. | Guests see only approved posts. The author can open their own pending or rejected post. Other Users receive 404 for those posts. |
+| Moderation and administration | Use Manager or Administrator sessions for the pending queue, metrics, moderation, and category/tag writes. Send a non-empty `reason` with rejection, including when using `PATCH /api/posts/:id/status`. Account management and aggregate user statistics require Administrator. | Verify pending search, approval, and rejection with a reason. Verify that a Manager cannot manage accounts and a User cannot access moderation endpoints. |
+| Comments and notifications | Show edit to the comment author and delete to the author or a moderator. Read notifications using the signed-in recipient's ID. Comments generate notifications on the server. | Use two accounts to create a comment on an approved post. Check the post count and recipient notification, then delete the comment and verify both update. Cross-recipient reads return 403. Inaccessible comment changes return 404. |
+| Post and avatar images | Send multipart `thumbnail` on post create and when replacing the thumbnail. Preserve the old thumbnail when the user makes a text-only edit. Existing standalone image endpoints accept `image` at `/api/posts/uploads` and `upload` at `/api/users/upload`. Both return `{ success, url }`. Continue saving the avatar URL through the user's profile update. | Create and edit a post, keep and replace its thumbnail, and update an avatar using Cloudinary dev. Verify that failed writes preserve the previous thumbnail. |
+
+Review `EditProfile.jsx`, `useFetchPosts.js`, `Post.jsx`, and the moderation status request first. These files currently use the legacy password-change URL or omit the token or rejection reason needed by the updated contract.
+
+## Backend verification
+
+| Check | Result |
+| --- | --- |
+| Clean install, TypeScript build, and HTTP regression | Passed on `main` with Node.js 24 and Docker MongoDB. All 8 HTTP tests passed. |
+| Bruno API regression | All 78 requests and 78 tests passed on `main` with an isolated seeded MongoDB database and development Cloudinary. |
+| Runtime audit | `npm audit --omit=dev` reported 0 vulnerabilities on the merged lockfile. |
+| Cloudinary development upload | PR #6 verified thumbnail replacement and failed-write cleanup. PR #9 reverified all three multipart fields and cleanup after the SDK upgrade. |
+| Gmail reset | PR #8 verified mailbox delivery, password reset, old JWT revocation, and sign-in with the new password. PR #9 reverified SMTP authentication after the mailer upgrade. |
+
+The checklist above defines frontend acceptance for the integration phase. Keep signed direct upload, API versioning, and Neo4j in separate changes with their own contracts and tests.

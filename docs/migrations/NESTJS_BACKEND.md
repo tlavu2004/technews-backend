@@ -82,7 +82,7 @@ The HTTP suite creates and removes its own local test database. Set `MONGODB_POR
 
 ## Backend acceptance before frontend work
 
-These items belong to the backend phase. The migration and smoke tests above do not close them.
+The following checks summarize backend acceptance for the current API.
 
 - Category and tag mutations require MANAGER or ADMIN. Reads remain public. Only the author can edit a comment. The author or a moderator can delete it. Comments outside the caller’s mutation scope return 404. Only the recipient can list their notifications. The legacy manual notification endpoint requires ADMIN.
 - **Media cleanup.** PR #6 verified both failed-write and replacement cleanup in development Cloudinary.
@@ -92,6 +92,4 @@ These items belong to the backend phase. The migration and smoke tests above do 
 
 ## Frontend handoff
 
-- Exercise post creation and editing, thumbnail replacement and retention, and avatar upload against the development Cloudinary account.
-- Verify moderation and statistics screens with ADMIN and MANAGER accounts after the backend access rules are finalized.
-- Update Edit Profile to call `POST /api/users/change-password` with a bearer token. Keep Forgot Password on the existing auth endpoints. Show the generic forgot-password response for any email and require sign-in after a successful password change or reset.
+See the [frontend integration checklist](../handoff/FRONTEND_INTEGRATION.md) for client changes, acceptance checks, and the verified backend baseline.
