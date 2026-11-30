@@ -106,6 +106,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   await User.updateOne({ _id: manager.user._id }, { role: 'MANAGER' });
 
   await t.test('signin, token response and guard errors', async () => {
+    await request('POST', '/auth/signin', 400);
     await request('POST', '/auth/signin', 400, { body: { ...author.identity, password: 'wrong' } });
     const signedIn = await request('POST', '/auth/signin', 200, { body: author.identity });
     assert.equal(signedIn.user._id, author.user._id);

@@ -70,7 +70,7 @@ New passwords must be at least eight characters and no more than 72 UTF-8 bytes.
 | Seed migration on a separate database | Applied and confirmed in the changelog. Seeded 6 users, 10 categories, 20 tags, 15 posts, and 3 comments. |
 | Frontend Vite build and Chrome smoke test | Passed sign-in, search filtering, viewing a post, avatar upload, and blocking a USER from admin statistics. |
 
-The HTTP suite creates and removes its own local test database. Set `MONGODB_PORT` in the shell or in `.env` if MongoDB uses a custom port. The HTTP suite and browser smoke test exercise multipart requests with a stubbed Cloudinary SDK response. PR #6 verified live Cloudinary thumbnail cleanup. The HTTP suite stubs email delivery. Gmail receipt and reset with a real mailbox remain an acceptance check.
+The HTTP suite creates and removes its own local test database. Set `MONGODB_PORT` in the shell or in `.env` if MongoDB uses a custom port. The HTTP suite and browser smoke test exercise multipart requests with a stubbed Cloudinary SDK response. PR #6 verified live Cloudinary thumbnail cleanup. The runtime upgrade reverified all three multipart fields and cleanup after a failed and a successful replacement. PR #8 verified delivery of a real Gmail reset code, password reset, and revocation of the old JWT. The HTTP suite uses stubs for external services.
 
 ## Post and account access
 
@@ -87,8 +87,8 @@ These items belong to the backend phase. The migration and smoke tests above do 
 - Category and tag mutations require MANAGER or ADMIN. Reads remain public. Only the author can edit a comment. The author or a moderator can delete it. Comments outside the caller’s mutation scope return 404. Only the recipient can list their notifications. The legacy manual notification endpoint requires ADMIN.
 - **Media cleanup.** PR #6 verified both failed-write and replacement cleanup in development Cloudinary.
 - Comment creation and deletion update the post counter and linked comment notifications in the same transaction. Deletion uses `postId` and recounts remaining comments. Notifications created before this change lack a comment link and are retained.
-- **Email delivery.** Use the Bruno Mail folder with a controlled development mailbox to request, receive, and consume a real code.
-- **Runtime dependencies.** The migration audit reported 19 runtime dependency advisories, including 3 critical. Resolve and verify runtime dependency risk before production.
+- **Email delivery.** PR #8 completed the development mailbox test. The runtime upgrade verified Gmail SMTP authentication with the updated mailer.
+- **Runtime dependencies.** After the runtime upgrade, `npm audit --omit=dev` reported zero advisories. A clean `npm ci`, the TypeScript build, and all eight HTTP tests passed on Node.js 24 with Docker MongoDB.
 
 ## Frontend handoff
 

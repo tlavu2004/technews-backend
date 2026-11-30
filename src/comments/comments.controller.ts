@@ -18,7 +18,7 @@ export class CommentsController {
   @Post()
   @UseGuards(JwtAuthGuard)
   async createComment(
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -30,7 +30,7 @@ export class CommentsController {
   async updateComment(
     @CurrentUser() user: AuthenticatedUser,
     @Param() params: RouteParams,
-    @Body() body: InputBody,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.updateComment(params, body, user));
