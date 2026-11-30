@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { reply, InputBody, RouteParams } from '../common/http.js';
+import { reply, InputBody, RouteParams, AuthenticatedUser } from '../common/http.js';
 import Notification from '../models/notificationModel.js';
 
 @Injectable()
@@ -23,8 +23,11 @@ export class NotificationsService {
     }
   }
 
-  async getNotifications(params: RouteParams) {
+  async getNotifications(params: RouteParams, user: AuthenticatedUser) {
     const { userId } = params;
+    if (!user._id.equals(userId)) {
+      return reply(403, { success: false, message: 'Access denied. Notification recipient required.' });
+    }
 
     try {
       const notifications = await Notification.find({ userId }).sort({ createdAt: -1 });
