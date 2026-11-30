@@ -1,6 +1,6 @@
 # Test the TechNews API with Bruno
 
-The collection covers 48 endpoints under `/api`. The `Suite` folder runs in order, from test account registration through cleanup using the available delete endpoints. Requests pass tokens and IDs through Bruno runtime variables.
+The regression collection covers 48 endpoints under `/api`. The `Suite` folder runs in order, from test account registration through cleanup using the available delete endpoints. Requests pass tokens and IDs through Bruno runtime variables.
 
 ## Run the suite
 
@@ -36,7 +36,7 @@ Bruno assertions cover the HTTP responses and the image URL stored on the post. 
 
 ## Reset a password by email
 
-`Suite` checks an unknown email address and an invalid reset code. To test a successful reset, use a disposable account and a test mailbox you control. Configure the backend to send email before running these requests.
+`Suite` checks that an unknown email receives the generic HTTP 200 response and that an invalid code is rejected. To test a successful reset, use a disposable account and a test mailbox you control. Configure the backend to send email before running these requests.
 
 1. Set `BRUNO_RESET_EMAIL` and run the first request in the `Mail` folder.
-2. Retrieve the code from the mailbox, set `BRUNO_RESET_CODE` and `BRUNO_RESET_NEW_PASSWORD`, and run the second request against the same backend process. This changes the test account’s password.
+2. Retrieve the code from the mailbox, set `BRUNO_RESET_CODE` and `BRUNO_RESET_NEW_PASSWORD`, and run the second request within 10 minutes. Then sign in with the new password and verify that an earlier bearer token returns 401.

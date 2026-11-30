@@ -99,6 +99,16 @@ export class UsersController {
     return sendResult(response, await this.service.toggleRole(params));
   }
 
+  @Post('change-password')
+  @UseGuards(JwtAuthGuard)
+  async changePassword(
+    @Body() body: InputBody,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.changePassword(body, user));
+  }
+
   @Post('upload')
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(CloudinaryImageInterceptor('upload'))

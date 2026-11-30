@@ -6,6 +6,7 @@ import cloudinary from 'cloudinary';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
+import { PasswordResetMailer } from '../src/auth/send-email.js';
 import User from '../src/models/userModel.js';
 import Post from '../src/models/postModel.js';
 import Notification from '../src/models/notificationModel.js';
@@ -15,6 +16,11 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   process.env.MONGODB_HOST = '127.0.0.1';
   process.env.MONGODB_DATABASE = 'technews_test_' + randomUUID().replaceAll('-', '');
   process.env.JWT_SECRET = randomUUID();
+
+  const sentCodes = new Map<string, string>();
+  t.mock.method(PasswordResetMailer.prototype, 'sendCode', async (email: string, code: string) => {
+    sentCodes.set(email, code);
+  });
 
   const uploaded: cloudinary.UploadApiOptions[] = [];
   const destroyed: string[] = [];
@@ -55,7 +61,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   const base = (await app.getUrl()) + '/api';
 
   async function request(
-    method: string, url: string, expectedStatus: number,
+    method: string, url: string, expectedStatus: number | number[],
     { body, token }: { body?: FormData | Record<string, unknown>; token?: string } = {},
   ) {
     const headers: Record<string, string> = {};
@@ -69,7 +75,11 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     }
     const response = await fetch(base + url, { method, headers, body: payload });
     const data = await response.json();
-    assert.equal(response.status, expectedStatus, JSON.stringify(data));
+    if (Array.isArray(expectedStatus)) {
+      assert.ok(expectedStatus.includes(response.status), JSON.stringify(data));
+    } else {
+      assert.equal(response.status, expectedStatus, JSON.stringify(data));
+    }
     return data;
   }
 
@@ -110,6 +120,74 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     await request('POST', '/auth/reset-password', 400, {
       body: { email: author.identity.email, newPassword: 'new-password' },
     });
+  });
+
+  await t.test('authenticated password change revokes legacy and current tokens', async () => {
+    const account = await signup('password-change');
+    await User.collection.updateOne({ _id: new mongoose.Types.ObjectId(account.user._id) }, { $unset: { tokenVersion: 1 } });
+    const legacy = jwt.sign({ id: account.user._id }, process.env.JWT_SECRET);
+    await request('GET', '/auth/check-token', 200, { token: legacy });
+    const path = '/users/change-password';
+    const newPassword = 'changed-password';
+    await request('POST', path, 401, { body: { currentPassword: account.identity.password, newPassword } });
+    await request('POST', path, 400, { ...account, body: { currentPassword: 'wrong', newPassword } });
+    await request('POST', path, 400, { ...account, body: { currentPassword: account.identity.password, newPassword: 'x'.repeat(73) } });
+    await request('POST', path, 200, { ...account, body: { currentPassword: account.identity.password, newPassword } });
+    assert.equal((await request('GET', '/auth/check-token', 401, account)).isExpired, true);
+    await request('GET', '/auth/check-token', 401, { token: legacy });
+    await request('POST', '/auth/signin', 400, { body: account.identity });
+    const signin = await request('POST', '/auth/signin', 200, { body: { ...account.identity, password: newPassword } });
+    const checked = await request('GET', '/auth/check-token', 200, signin);
+    assert.equal('tokenVersion' in checked.user, false);
+    assert.equal('passwordReset' in checked.user, false);
+  });
+
+  await t.test('password reset expires, limits attempts, and consumes a code atomically', async () => {
+    const account = await signup('password-reset');
+    const email = account.identity.email;
+    const userFilter = { _id: account.user._id };
+    const forgot = (value: string) => request('POST', '/auth/forgot-password', 200, { body: { email: value } });
+    const reset = (code: string, newPassword: string, status: number | number[]) =>
+      request('POST', '/auth/reset-password', status, { body: { email, code, newPassword } });
+    const newPassword = 'reset-password';
+    const unknown = await forgot('absent@example.test');
+    assert.deepEqual(await forgot(email), unknown);
+    assert.equal(sentCodes.has('absent@example.test'), false);
+    const firstCode = sentCodes.get(email);
+    assert.ok(firstCode);
+    const stored = await User.findOne(userFilter).select('+passwordReset');
+    assert.notEqual(stored.passwordReset.digest, firstCode);
+    assert.equal(stored.passwordReset.expiresAt.getTime() - stored.passwordReset.issuedAt.getTime(), 600_000);
+    await forgot(email);
+    assert.equal((await User.findOne(userFilter).select('+passwordReset')).passwordReset.nonce, stored.passwordReset.nonce);
+
+    await User.updateOne(userFilter, { $set: { 'passwordReset.expiresAt': new Date(0) } });
+    await reset(firstCode, newPassword, 400);
+    const reissue = async () => {
+      await User.updateOne(userFilter, { $set: { 'passwordReset.issuedAt': new Date(0) } });
+      await forgot(email);
+      const code = sentCodes.get(email);
+      assert.ok(code);
+      return code;
+    };
+    const limitedCode = await reissue();
+    const wrong = limitedCode === '000000' ? '000001' : '000000';
+    await Promise.all(Array.from({ length: 7 }, () => reset(wrong, newPassword, 400)));
+    assert.equal((await User.findOne(userFilter).select('+passwordReset')).passwordReset.attempts, 5);
+    await reset(limitedCode, newPassword, 400);
+
+    const finalCode = await reissue();
+    const passwords = ['reset-winner-one', 'reset-winner-two'];
+    const results = await Promise.all(passwords.map(password => reset(finalCode, password, [200, 400])));
+    assert.equal(results.filter(result => result.success).length, 1);
+    assert.equal((await User.findOne(userFilter).select('+passwordReset')).passwordReset, undefined);
+    await reset(finalCode, newPassword, 400);
+    await request('GET', '/auth/check-token', 401, account);
+    await request('POST', '/auth/signin', 400, { body: account.identity });
+    const signin = await request('POST', '/auth/signin', 200, {
+      body: { email, password: passwords[results.findIndex(result => result.success)] },
+    });
+    await request('GET', '/auth/check-token', 200, signin);
   });
 
   let postId: string;

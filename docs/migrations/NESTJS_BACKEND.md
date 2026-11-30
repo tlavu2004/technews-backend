@@ -30,7 +30,7 @@ The migration CLI compiles the TypeScript files before running. It keeps the ori
 
 ## Endpoint inventory
 
-All 48 HTTP methods and paths were checked against the original Express router. Every path below uses the `/api` prefix.
+The migration preserved all 48 original HTTP methods and paths. The password lifecycle adds one endpoint. Every path below uses the `/api` prefix.
 
 | Module | HTTP methods and paths |
 | --- | --- |
@@ -40,7 +40,7 @@ All 48 HTTP methods and paths were checked against the original Express router. 
 | Notifications · 2 | `POST /notifications` · `GET /notifications/:userId` |
 | Posts · 18 | `GET /posts` · `POST /posts` · `DELETE /posts` · `POST /posts/search` · `POST /posts/uploads` · `GET /posts/pending` · `GET /posts/metrics` · `GET /posts/:id` · `PUT /posts/:id` · `DELETE /posts/:id` · `GET /posts/:id/comments` · `PATCH /posts/:id/view` · `PATCH /posts/:id/upvote` · `PATCH /posts/:id/downvote` · `PATCH /posts/:id/bookmark` · `PATCH /posts/:id/status` · `POST /posts/:id/approve` · `POST /posts/:id/reject` |
 | Tags · 4 | `GET /tags` · `POST /tags` · `PUT /tags/:id` · `DELETE /tags/:id` |
-| Users · 11 | `GET /users/statistics` · `GET /users/statistics/registrations` · `GET /users/statistics/posts` · `GET /users/manage-accounts` · `GET /users/:id` · `PUT /users/:id` · `DELETE /users/:id` · `POST /users/:id/follow` · `PATCH /users/:id/toggle-ban` · `PATCH /users/:id/toggle-role` · `POST /users/upload` |
+| Users · 12 | `GET /users/statistics` · `GET /users/statistics/registrations` · `GET /users/statistics/posts` · `GET /users/manage-accounts` · `GET /users/:id` · `PUT /users/:id` · `DELETE /users/:id` · `POST /users/:id/follow` · `PATCH /users/:id/toggle-ban` · `PATCH /users/:id/toggle-role` · `POST /users/upload` · `POST /users/change-password` |
 
 ## API compatibility
 
@@ -51,16 +51,26 @@ All 48 HTTP methods and paths were checked against the original Express router. 
 - Post thumbnail writes track the Cloudinary public ID internally. The backend attempts to remove an unattached upload after a failed write and removes the previously owned thumbnail after a successful replacement, provided no post still references it. Existing images without ownership metadata and standalone uploads are retained. Cleanup errors are logged and require operator follow-up. Uncertain commits are also logged for follow-up.
 - User JSON omits `passwordHash`. Password reset requests with a missing verification code return HTTP 400 and `Invalid verification code`. Unknown routes and malformed JSON use the NestJS error format.
 
+## Password lifecycle API
+
+| Endpoint | JSON body | Result |
+| --- | --- | --- |
+| `POST /api/users/change-password` | `{ "currentPassword": "...", "newPassword": "..." }` | Requires a bearer token. Returns 200 with `success: true` after a successful password change, 400 for invalid input or an incorrect current password, and 401 for an invalid or revoked session. |
+| `POST /api/auth/forgot-password` | `{ "email": "user@example.com" }` | Returns the same 200 response for known and unknown email addresses. Eligible accounts receive a reset code by email. |
+| `POST /api/auth/reset-password` | `{ "email": "user@example.com", "code": "...", "newPassword": "..." }` | Returns 200 after a successful reset. Invalid, expired, exhausted, or reused codes return 400. |
+
+New passwords must be at least eight characters and no more than 72 UTF-8 bytes. Reset codes are stored as keyed hashes in MongoDB, expire after 10 minutes, allow five incorrect attempts, and can be used once. Requests within 60 seconds reuse the existing issuance window and send no additional email. Password updates invalidate earlier JWTs and clear pending reset codes. A revoked JWT returns 401 with `isExpired: true`. Sign in again after a password change or reset. Existing JWTs without a version remain valid for users who have not changed or reset their password.
+
 ## Verification
 
 | Check | Result |
 | --- | --- |
 | Backend TypeScript build | Passed. |
-| HTTP integration suite with Docker MongoDB | 4/4 passed. Covers sign-in and JWT, all three multipart fields, transactional post creation, image replacement, search, post details, view count, voting, bookmarking, author and role checks, and static routing. |
+| HTTP integration suite with Docker MongoDB | Covers sign-in and JWT, password change and reset limits, concurrent reset, multipart uploads, rollback, post visibility and moderation, and role checks. |
 | Seed migration on a separate database | Applied and confirmed in the changelog. Seeded 6 users, 10 categories, 20 tags, 15 posts, and 3 comments. |
 | Frontend Vite build and Chrome smoke test | Passed sign-in, search filtering, viewing a post, avatar upload, and blocking a USER from admin statistics. |
 
-The HTTP suite creates and removes its own local test database. Set `MONGODB_PORT` in the shell or in `.env` if MongoDB uses a custom port. The HTTP suite and browser smoke test exercise multipart requests with a stubbed Cloudinary SDK response. Live Cloudinary upload and Gmail delivery still require verification with development credentials.
+The HTTP suite creates and removes its own local test database. Set `MONGODB_PORT` in the shell or in `.env` if MongoDB uses a custom port. The HTTP suite and browser smoke test exercise multipart requests with a stubbed Cloudinary SDK response. PR #6 verified live Cloudinary thumbnail cleanup. The HTTP suite stubs email delivery. Gmail receipt and reset with a real mailbox remain an acceptance check.
 
 ## Post and account access
 
@@ -75,13 +85,13 @@ The HTTP suite creates and removes its own local test database. Set `MONGODB_POR
 These items belong to the backend phase. The migration and smoke tests above do not close them.
 
 - Category and tag mutations require MANAGER or ADMIN. Reads remain public. Only the author can edit a comment. The author or a moderator can delete it. Comments outside the caller’s mutation scope return 404. Only the recipient can list their notifications. The legacy manual notification endpoint requires ADMIN.
-- **Media cleanup.** Verify failure and replacement cleanup with development Cloudinary credentials.
+- **Media cleanup.** PR #6 verified both failed-write and replacement cleanup in development Cloudinary.
 - Comment creation and deletion update the post counter and linked comment notifications in the same transaction. Deletion uses `postId` and recounts remaining comments. Notifications created before this change lack a comment link and are retained.
-- **Password reset.** Define code expiry, attempt limits, and storage for multiple instances.
+- **Email delivery.** Use the Bruno Mail folder with a controlled development mailbox to request, receive, and consume a real code.
 - **Runtime dependencies.** The migration audit reported 19 runtime dependency advisories, including 3 critical. Resolve and verify runtime dependency risk before production.
 
 ## Frontend handoff
 
 - Exercise post creation and editing, thumbnail replacement and retention, and avatar upload against the development Cloudinary account.
 - Verify moderation and statistics screens with ADMIN and MANAGER accounts after the backend access rules are finalized.
-- Edit Profile calls `POST /api/users/reset-password`, which has no corresponding backend route. Forgot Password uses `POST /api/auth/reset-password`. Align Edit Profile with the backend contract once the signed-in password change flow is defined.
+- Update Edit Profile to call `POST /api/users/change-password` with a bearer token. Keep Forgot Password on the existing auth endpoints. Show the generic forgot-password response for any email and require sign-in after a successful password change or reset.
