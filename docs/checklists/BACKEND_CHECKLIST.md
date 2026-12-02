@@ -1,0 +1,54 @@
+# Backend Delivery Checklist
+
+Check an item after its acceptance criteria have been verified. Leave planned or partially delivered work unchecked.
+
+## Step 0 · Record the baseline
+
+- [x] Record backend work and frontend dependencies in a repository-specific checklist.
+- [x] Complete the NestJS migration and publish the initial integration handoff. [Backend migration](../migrations/NESTJS_BACKEND.md) · [Frontend handoff](../handoff/FRONTEND_INTEGRATION.md)
+- [x] Deliver role-based post access, moderation with a rejection reason, comment authorization, recipient notifications, password change and reset, and Cloudinary thumbnail cleanup. Baseline verification is recorded in the initial handoff.
+
+## Step 1 · Update docs and prepare frontend handoff 2
+
+- [ ] Reconcile the initial handoff with the completed frontend integration, including TypeScript file references and the current password, moderation, and multipart contracts.
+- [ ] For each new feature, publish endpoints, payloads, permissions, error codes, and dev verification before frontend integration. Include the resulting states, role permissions, endpoint examples, and test results in the PR that changes the behavior. Publish handoff 2 with the agreed scope and cross-repo test evidence.
+
+## Step 2A · Fix follow notification delivery and support the unread bell
+
+- [x] Comment creation already writes the comment and the post author's notification within the same MongoDB transaction when the author is a different user. Both writes roll back together.
+- [ ] Save the follow relationship and its notification in one transaction on the follow branch. Unfollow updates the relationship without creating a notification. Verify normal-user follow, unfollow, and rollback behavior. Keep the generic notification creation endpoint admin-only.
+- [ ] Publish recipient-scoped APIs for unread count and marking notifications as read. Verify count changes, repeated read requests, and denied cross-recipient access.
+- [ ] If live tab updates are needed after the count API ships, provide an authenticated SSE signal that lets the client refetch its unread count. Verify recipient isolation and reconnect behavior.
+
+## Step 2B · Complete moderation workflows
+
+- [ ] Define and implement author resubmission for rejected posts and moderation history. Verify ownership, role permissions, and state transitions. Publish the dev contract for the frontend.
+- [ ] Implement pending revisions while keeping the approved public revision readable at the same URL.
+- [ ] Enforce separate reviewers where applicable and record the reason for a single-reviewer exception.
+- [ ] Implement authorized emergency hide and restore with a reason and an audit trail.
+
+### Agreed moderation rules
+
+#### Publishing and editing posts
+
+- New posts start in `PENDING` for users, moderators (`MANAGER`), and administrators. Moderators and administrators have equal approval permissions and can approve each other's posts.
+- When at least two reviewers are regularly active, a new post requires approval from someone other than its author. An edited version requires approval from someone other than its editor.
+- When only one reviewer is available, they may approve their own work and must record the reason in the moderation history.
+- Changes to a published post's title, content, or thumbnail create a version for review. Readers continue to see the approved version until the revised version is approved and published.
+
+#### Rejection, resubmission, and emergency removal
+
+- Moderators and administrators must give a rejection reason that the author can see. After editing, the author can select **Resubmit for review** to return the revised version to `PENDING`.
+- Moderators and administrators can hide a post from public view immediately and must record a reason. Any pending revision follows its own review workflow.
+- The moderation history records the post version, action, actor, timestamp, and reason when applicable. It covers approvals, rejections, self-approvals, and emergency removals.
+
+## Step 3 · Ship the signed avatar contract on dev
+
+- [ ] Implement signing and confirmation for authenticated avatar uploads. Publish endpoints, public upload fields, accepted types and size, expiration, and error codes. Return the persisted avatar URL on success and limit signing responses to public upload parameters. Keep thumbnail and editor image contracts as they are.
+- [ ] Verify direct Cloudinary dev uploads, ownership and asset confirmation, failure preserving the existing avatar, cleanup, and retry after expiry. Hand off the verified contract to the frontend.
+
+## Step 4 · Deliver platform changes separately
+
+- [ ] Choose and document the API versioning and compatibility policy before the first breaking API change. Ship versioning with its own migration and regression checks.
+- [ ] Refactor the NestJS folder structure in a separate change and verify that API paths, payloads, and permissions are preserved.
+- [ ] Define a graph use case and qualify Neo4j in a separate change with its own data model, contract, and tests.
