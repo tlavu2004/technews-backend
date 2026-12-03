@@ -24,6 +24,11 @@ export class NotificationsService {
     }
   }
 
+  async getUnreadCount(user: AuthenticatedUser) {
+    const count = await Notification.countDocuments({ userId: user._id, isRead: { $ne: true } });
+    return reply(200, { success: true, data: { count } });
+  }
+
   async markRead({ id }: RouteParams, user: AuthenticatedUser) {
     if (!mongoose.isObjectIdOrHexString(id)) {
       return reply(400, { success: false, message: 'Invalid notification ID' });

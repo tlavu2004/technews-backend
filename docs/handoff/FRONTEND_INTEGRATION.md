@@ -22,7 +22,13 @@ Set `VITE_API_BASE_URL=http://localhost:3000/api` in the frontend environment wh
 
 Frontend integration entry points include `EditProfile.tsx`, `useFetchPosts.ts`, `Post.tsx`, and the moderation status API client. The current profile password change route is `POST /api/users/change-password`.
 
-### Follow notifications
+### Notification badge
+
+- Authenticated GET `/api/notifications/unread-count` returns `{ "success": true, "data": { "count": 2 } }` for the current user.
+- Authenticated PATCH `/api/notifications/:id/read` marks the recipient's notification as read. Repeating the request is safe. Invalid IDs return 400. Missing notifications and notifications owned by another user return 404.
+- The frontend refreshes the count after marking a notification read, on navigation and on window focus. The inbox continues to use the list endpoint.
+
+## Follow notifications
 
 An authenticated `POST /api/users/:id/follow` still toggles the relationship and returns `{ success, message }`. A successful follow adds an unread `FOLLOW` notification for the followed user in the same MongoDB transaction as the relationship. Unfollow keeps the previous notification and creates no new one. A failed notification write returns 500 and rolls back both relationship updates. Self-follow returns 400. The recipient reads their own notifications through `GET /api/notifications/:userId`. The generic `POST /api/notifications` remains admin-only.
 

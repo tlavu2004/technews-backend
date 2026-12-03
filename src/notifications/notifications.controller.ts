@@ -27,6 +27,16 @@ export class NotificationsController {
     return sendResult(response, await this.service.markRead(params, user));
   }
 
+  @Get('unread-count')
+  @UseGuards(JwtAuthGuard)
+  async getUnreadCount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.service.getUnreadCount(user));
+  }
+
   @Get(':userId')
   @UseGuards(JwtAuthGuard)
   async getNotifications(
