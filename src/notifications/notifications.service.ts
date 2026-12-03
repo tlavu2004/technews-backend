@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { reply, InputBody, RouteParams, AuthenticatedUser } from '../common/http.js';
+import mongoose from 'mongoose';
 import Notification from '../models/notificationModel.js';
 
 @Injectable()
@@ -21,6 +22,19 @@ export class NotificationsService {
       console.error(error);
       return reply(500, { success: false, message: 'Server Error' });
     }
+  }
+
+  async markRead({ id }: RouteParams, user: AuthenticatedUser) {
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      return reply(400, { success: false, message: 'Invalid notification ID' });
+    }
+    const found = await Notification.findOneAndUpdate(
+      { _id: id, userId: user._id },
+      { $set: { isRead: true } },
+    );
+    return found
+      ? reply(200, { success: true, message: 'Notification marked as read' })
+      : reply(404, { success: false, message: 'Notification not found' });
   }
 
   async getNotifications(params: RouteParams, user: AuthenticatedUser) {
