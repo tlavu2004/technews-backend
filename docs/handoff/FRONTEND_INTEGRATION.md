@@ -20,7 +20,13 @@ Set `VITE_API_BASE_URL=http://localhost:3000/api` in the frontend environment wh
 | Comments and notifications | Show edit to the comment author and delete to the author or a moderator. Read notifications using the signed-in recipient's ID. Comments generate notifications on the server. | Use two accounts to create a comment on an approved post. Check the post count and recipient notification, then delete the comment and verify both update. Cross-recipient reads return 403. Inaccessible comment changes return 404. |
 | Post and avatar images | Send multipart `thumbnail` on post create and when replacing the thumbnail. Preserve the old thumbnail when the user makes a text-only edit. Existing standalone image endpoints accept `image` at `/api/posts/uploads` and `upload` at `/api/users/upload`. Both return `{ success, url }`. Continue saving the avatar URL through the user's profile update. | Create and edit a post, keep and replace its thumbnail, and update an avatar using Cloudinary dev. Verify that failed writes preserve the previous thumbnail. |
 
-Review `EditProfile.jsx`, `useFetchPosts.js`, `Post.jsx`, and the moderation status request first. These files currently use the legacy password-change URL or omit the token or rejection reason needed by the updated contract.
+Frontend integration entry points include `EditProfile.tsx`, `useFetchPosts.ts`, `Post.tsx`, and the moderation status API client. The current profile password change route is `POST /api/users/change-password`.
+
+### Follow notifications
+
+An authenticated `POST /api/users/:id/follow` still toggles the relationship and returns `{ success, message }`. A successful follow adds an unread `FOLLOW` notification for the followed user in the same MongoDB transaction as the relationship. Unfollow keeps the previous notification and creates no new one. A failed notification write returns 500 and rolls back both relationship updates. Self-follow returns 400. The recipient reads their own notifications through `GET /api/notifications/:userId`. The generic `POST /api/notifications` remains admin-only.
+
+The local HTTP integration suite passed all 9 tests against Docker MongoDB, including a forced notification-write failure. Paired frontend Edge E2E verified follow, unfollow, and the recipient badge after refresh using two regular accounts.
 
 ## Backend verification
 
