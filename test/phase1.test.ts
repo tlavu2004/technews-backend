@@ -345,6 +345,54 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     await request('GET', path, 404);
   });
 
+  await t.test('follow delivers one recipient notification and rolls back on write failure', async () => {
+    const actor = await signup('follow-actor');
+    const recipient = await signup('follow-recipient');
+    const actorId = actor.user._id;
+    const recipientId = recipient.user._id;
+    const followPath = `/users/${recipientId}/follow`;
+    const inboxPath = `/notifications/${recipientId}`;
+
+    const verifyRelationship = async (exists: boolean) => {
+      const follower = await User.findById(actorId);
+      const followed = await User.findById(recipientId);
+      assert.ok(follower && followed);
+      assert.equal(follower.following.filter(id => id.equals(recipientId)).length, exists ? 1 : 0);
+      assert.equal(followed.followers.filter(id => id.equals(actorId)).length, exists ? 1 : 0);
+    };
+
+    await request('POST', followPath, 401);
+    await request('POST', `/users/${actorId}/follow`, 400, actor);
+
+    const failWrite = t.mock.method(Notification.prototype, 'save', () => {
+      throw new Error('Test follow notification rollback');
+    });
+    try {
+      await request('POST', followPath, 500, actor);
+    } finally {
+      failWrite.mock.restore();
+    }
+    await verifyRelationship(false);
+    assert.equal((await request('GET', inboxPath, 200, recipient)).data.length, 0);
+
+    assert.equal((await request('POST', followPath, 200, actor)).message, 'User followed successfully');
+    await verifyRelationship(true);
+    const { data: inbox } = await request('GET', inboxPath, 200, recipient);
+    assert.equal(inbox.length, 1);
+    assert.equal(inbox[0].type, 'FOLLOW');
+    assert.equal(inbox[0].message, 'User follow-actor started following you.');
+    assert.equal(inbox[0].url, `/user/${actorId}`);
+    assert.equal(inbox[0].isRead, false);
+    await request('GET', inboxPath, 403, actor);
+    await request('POST', '/notifications', 403, actor);
+
+    assert.equal((await request('POST', followPath, 200, actor)).message, 'User unfollowed successfully');
+    await verifyRelationship(false);
+    const afterUnfollow = (await request('GET', inboxPath, 200, recipient)).data;
+    assert.equal(afterUnfollow.length, 1);
+    assert.equal(afterUnfollow[0]._id, inbox[0]._id);
+  });
+
   await t.test('administration is restricted to ADMIN and users own their profiles', async () => {
     const otherPath = '/users/' + other.user._id;
     await request('PUT', otherPath, 403, { ...author, body: { username: 'reader' } });
