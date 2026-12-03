@@ -1,12 +1,13 @@
 import bcrypt from 'bcrypt';
 import { isValidNewPassword, newPasswordMessage } from '../auth/password-policy.js';
-import type { Types } from 'mongoose';
+import mongoose from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { reply, QueryParams, RouteParams, InputBody, AuthenticatedUser } from '../common/http.js';
 import User from "../models/userModel.js";
 import Post from "../models/postModel.js";
 import Category from "../models/categoryModel.js";
 import Tag from "../models/tagModel.js";
+import Notification from "../models/notificationModel.js";
 
 @Injectable()
 export class UsersService {
@@ -133,31 +134,40 @@ export class UsersService {
   }
 
   async toggleFollow(params: RouteParams, user: AuthenticatedUser) {
-    const { id } = params; // ID of the user to follow/unfollow
-    const userId = user.id; // ID of the current user
+    const { id } = params;
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      return reply(404, { success: false, message: 'User not found' });
+    }
+    if (user._id.equals(id)) {
+      return reply(400, { success: false, message: 'You cannot follow yourself' });
+    }
 
     try {
-      const userToFollow = await User.findById(id);
-      const currentUser = await User.findById(userId);
+      return await mongoose.connection.transaction(async (session) => {
+        const target = await User.findById(id).session(session);
+        const actor = await User.findById(user._id).session(session);
+        if (!target || !actor) {
+          return reply(404, { success: false, message: 'User not found' });
+        }
 
-      if (!userToFollow || !currentUser) {
-        return reply(404, { success: false, message: 'User not found' });
-      }
+        const isFollowing = actor.following.some(followedId => followedId.equals(target._id));
+        if (isFollowing) {
+          await User.updateOne({ _id: actor._id }, { $pull: { following: target._id } }, { session });
+          await User.updateOne({ _id: target._id }, { $pull: { followers: actor._id } }, { session });
+          return reply(200, { success: true, message: 'User unfollowed successfully' });
+        }
 
-      const isFollowing = currentUser.following.some((followedId) => followedId.equals(userToFollow._id));
+        await User.updateOne({ _id: actor._id }, { $addToSet: { following: target._id } }, { session });
+        await User.updateOne({ _id: target._id }, { $addToSet: { followers: actor._id } }, { session });
+        await new Notification({
+          userId: target._id,
+          message: `User ${actor.username} started following you.`,
+          type: 'FOLLOW',
+          url: `/user/${actor._id}`,
+        }).save({ session });
 
-      if (isFollowing) {
-        (userToFollow.followers as Types.Array<Types.ObjectId>).pull(currentUser._id);
-        (currentUser.following as Types.Array<Types.ObjectId>).pull(userToFollow._id);
-      } else {
-        userToFollow.followers.push(currentUser._id);
-        currentUser.following.push(userToFollow._id);
-      }
-
-      await userToFollow.save();
-      await currentUser.save();
-
-      return reply(200, { success: true, message: isFollowing ? 'User unfollowed successfully' : 'User followed successfully' });
+        return reply(200, { success: true, message: 'User followed successfully' });
+      });
     } catch (error) {
       console.error(error);
       return reply(500, { success: false, message: 'Server Error' });

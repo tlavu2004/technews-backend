@@ -15,7 +15,8 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   delete process.env.MONGODB_URI;
   process.env.MONGODB_HOST = '127.0.0.1';
   process.env.MONGODB_DATABASE = 'technews_test_' + randomUUID().replaceAll('-', '');
-  process.env.JWT_SECRET = randomUUID();
+  const jwtSecret = randomUUID();
+  process.env.JWT_SECRET = jwtSecret;
 
   const sentCodes = new Map<string, string>();
   t.mock.method(PasswordResetMailer.prototype, 'sendCode', async (email: string, code: string) => {
@@ -40,7 +41,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
       final(done) {
         callback(null, {
           secure_url: `https://example.test/${uploaded.length}.png`,
-          public_id: options.public_id,
+          public_id: options.public_id ?? `test-image-${uploaded.length}`,
           bytes: 1,
         });
         done();
@@ -93,7 +94,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     const identity = { username: name, email: name + '@example.test', password: 'test-password' };
     const result = await request('POST', '/auth/signup', 201, { body: identity });
     assert.equal(result.success, true);
-    assert.equal((jwt.verify(result.token, process.env.JWT_SECRET) as jwt.JwtPayload).id, result.user._id);
+    assert.equal((jwt.verify(result.token, jwtSecret) as jwt.JwtPayload).id, result.user._id);
     assert.equal('passwordHash' in result.user, false);
     return { ...result, identity };
   }
@@ -116,7 +117,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     assert.equal(checked.user._id, author.user._id);
     const missing = await request('GET', '/auth/check-token', 401);
     assert.equal(missing.message, 'No token provided');
-    const expired = jwt.sign({ id: author.user._id }, process.env.JWT_SECRET, { expiresIn: -1 });
+    const expired = jwt.sign({ id: author.user._id }, jwtSecret, { expiresIn: -1 });
     assert.equal((await request('GET', '/auth/check-token', 401, { token: expired })).isExpired, true);
     await request('POST', '/auth/reset-password', 400, {
       body: { email: author.identity.email, newPassword: 'new-password' },
@@ -126,7 +127,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   await t.test('authenticated password change revokes legacy and current tokens', async () => {
     const account = await signup('password-change');
     await User.collection.updateOne({ _id: new mongoose.Types.ObjectId(account.user._id) }, { $unset: { tokenVersion: 1 } });
-    const legacy = jwt.sign({ id: account.user._id }, process.env.JWT_SECRET);
+    const legacy = jwt.sign({ id: account.user._id }, jwtSecret);
     await request('GET', '/auth/check-token', 200, { token: legacy });
     const path = '/users/change-password';
     const newPassword = 'changed-password';
@@ -157,10 +158,14 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     const firstCode = sentCodes.get(email);
     assert.ok(firstCode);
     const stored = await User.findOne(userFilter).select('+passwordReset');
+    assert.ok(stored);
+    assert.ok(stored.passwordReset);
     assert.notEqual(stored.passwordReset.digest, firstCode);
     assert.equal(stored.passwordReset.expiresAt.getTime() - stored.passwordReset.issuedAt.getTime(), 600_000);
     await forgot(email);
-    assert.equal((await User.findOne(userFilter).select('+passwordReset')).passwordReset.nonce, stored.passwordReset.nonce);
+    const reloaded = await User.findOne(userFilter).select('+passwordReset');
+    assert.ok(reloaded?.passwordReset);
+    assert.equal(reloaded.passwordReset.nonce, stored.passwordReset.nonce);
 
     await User.updateOne(userFilter, { $set: { 'passwordReset.expiresAt': new Date(0) } });
     await reset(firstCode, newPassword, 400);
@@ -174,14 +179,18 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     const limitedCode = await reissue();
     const wrong = limitedCode === '000000' ? '000001' : '000000';
     await Promise.all(Array.from({ length: 7 }, () => reset(wrong, newPassword, 400)));
-    assert.equal((await User.findOne(userFilter).select('+passwordReset')).passwordReset.attempts, 5);
+    const afterWrongAttempts = await User.findOne(userFilter).select('+passwordReset');
+    assert.ok(afterWrongAttempts?.passwordReset);
+    assert.equal(afterWrongAttempts.passwordReset.attempts, 5);
     await reset(limitedCode, newPassword, 400);
 
     const finalCode = await reissue();
     const passwords = ['reset-winner-one', 'reset-winner-two'];
     const results = await Promise.all(passwords.map(password => reset(finalCode, password, [200, 400])));
     assert.equal(results.filter(result => result.success).length, 1);
-    assert.equal((await User.findOne(userFilter).select('+passwordReset')).passwordReset, undefined);
+    const afterReset = await User.findOne(userFilter).select('+passwordReset');
+    assert.ok(afterReset);
+    assert.equal(afterReset.passwordReset, undefined);
     await reset(finalCode, newPassword, 400);
     await request('GET', '/auth/check-token', 401, account);
     await request('POST', '/auth/signin', 400, { body: account.identity });
@@ -227,7 +236,9 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     });
     assert.equal(updated.data.thumbnail, 'https://example.test/4.png');
     assert.equal(updated.data.thumbnailPublicId, undefined);
-    assert.deepEqual(destroyed, [uploaded[2].public_id]);
+    const committedUpload = uploaded.at(2);
+    assert.ok(committedUpload);
+    assert.deepEqual(destroyed, [committedUpload.public_id]);
     assert.ok(uploaded.every((options) => options.folder === 'TechNew/Blog'));
   });
 
@@ -235,16 +246,22 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     const invalidCreate = image('thumbnail');
     invalidCreate.append('title', 'Incomplete');
     await request('POST', '/posts', 400, { ...author, body: invalidCreate });
-    assert.equal(destroyed.at(-1), uploaded.at(-1).public_id);
+    const failedCreateUpload = uploaded.at(-1);
+    assert.ok(failedCreateUpload);
+    assert.equal(destroyed.at(-1), failedCreateUpload.public_id);
 
     const before = (await request('GET', '/posts/' + postId, 200, author)).data.thumbnail;
     const invalidUpdate = image('thumbnail');
     invalidUpdate.append('categoryId', 'not-an-object-id');
     await request('PUT', '/posts/' + postId, 500, { ...author, body: invalidUpdate });
-    assert.equal(destroyed.at(-1), uploaded.at(-1).public_id);
+    const failedUpdateUpload = uploaded.at(-1);
+    assert.ok(failedUpdateUpload);
+    assert.equal(destroyed.at(-1), failedUpdateUpload.public_id);
     assert.equal((await request('GET', '/posts/' + postId, 200, author)).data.thumbnail, before);
 
-    const previousPublicId = uploaded[3].public_id;
+    const previousUpload = uploaded.at(3);
+    assert.ok(previousUpload);
+    const previousPublicId = previousUpload.public_id;
     failDestroy = true;
     try {
       const replacement = await request('PUT', '/posts/' + postId, 200, { ...author, body: image('thumbnail') });
@@ -308,7 +325,9 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
 
     const commentRequest = { ...other, body: { postId, content: 'Comment' } };
     const comment = (await request('POST', '/comments', 201, commentRequest)).data;
-    assert.equal((await Post.findById(postId)).totalCommentsCount, 1);
+    const postAfterDeleteFailure = await Post.findById(postId);
+    assert.ok(postAfterDeleteFailure);
+    assert.equal(postAfterDeleteFailure.totalCommentsCount, 1);
     const commentPath = '/comments/' + comment._id;
     await request('PUT', commentPath, 404, { ...author, body: { content: 'Unauthorized' } });
     await request('PUT', commentPath, 200, { ...other, body: { content: 'Edited' } });
@@ -325,13 +344,17 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     } finally {
       failUpdate.mock.restore();
     }
-    assert.equal((await Post.findById(postId)).totalCommentsCount, 1);
+    const postAfterFailedDelete = await Post.findById(postId);
+    assert.ok(postAfterFailedDelete);
+    assert.equal(postAfterFailedDelete.totalCommentsCount, 1);
     assert.equal(await Notification.countDocuments({ commentId: comment._id }), 1);
     assert.equal((await request('GET', '/comments', 200)).data[0]._id, comment._id);
 
     await request('DELETE', commentPath, 200, manager);
     await request('DELETE', commentPath, 404, manager);
-    assert.equal((await Post.findById(postId)).totalCommentsCount, 0);
+    const postAfterDelete = await Post.findById(postId);
+    assert.ok(postAfterDelete);
+    assert.equal(postAfterDelete.totalCommentsCount, 0);
     assert.equal((await request('GET', notificationsPath, 200, author)).data.length, 0);
     await request('POST', '/comments', 201, commentRequest);
     assert.equal((await request('GET', '/comments', 200)).data.length, 1);
@@ -343,6 +366,54 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     assert.equal(edited.data.authorId, author.user._id);
     assert.equal((await request('GET', '/comments', 200)).data.length, 0);
     await request('GET', path, 404);
+  });
+
+  await t.test('follow delivers one recipient notification and rolls back on write failure', async () => {
+    const actor = await signup('follow-actor');
+    const recipient = await signup('follow-recipient');
+    const actorId = actor.user._id;
+    const recipientId = recipient.user._id;
+    const followPath = `/users/${recipientId}/follow`;
+    const inboxPath = `/notifications/${recipientId}`;
+
+    const verifyRelationship = async (exists: boolean) => {
+      const follower = await User.findById(actorId);
+      const followed = await User.findById(recipientId);
+      assert.ok(follower && followed);
+      assert.equal(follower.following.filter(id => id.equals(recipientId)).length, exists ? 1 : 0);
+      assert.equal(followed.followers.filter(id => id.equals(actorId)).length, exists ? 1 : 0);
+    };
+
+    await request('POST', followPath, 401);
+    await request('POST', `/users/${actorId}/follow`, 400, actor);
+
+    const failWrite = t.mock.method(Notification.prototype, 'save', () => {
+      throw new Error('Test follow notification rollback');
+    });
+    try {
+      await request('POST', followPath, 500, actor);
+    } finally {
+      failWrite.mock.restore();
+    }
+    await verifyRelationship(false);
+    assert.equal((await request('GET', inboxPath, 200, recipient)).data.length, 0);
+
+    assert.equal((await request('POST', followPath, 200, actor)).message, 'User followed successfully');
+    await verifyRelationship(true);
+    const { data: inbox } = await request('GET', inboxPath, 200, recipient);
+    assert.equal(inbox.length, 1);
+    assert.equal(inbox[0].type, 'FOLLOW');
+    assert.equal(inbox[0].message, 'User follow-actor started following you.');
+    assert.equal(inbox[0].url, `/user/${actorId}`);
+    assert.equal(inbox[0].isRead, false);
+    await request('GET', inboxPath, 403, actor);
+    await request('POST', '/notifications', 403, actor);
+
+    assert.equal((await request('POST', followPath, 200, actor)).message, 'User unfollowed successfully');
+    await verifyRelationship(false);
+    const afterUnfollow = (await request('GET', inboxPath, 200, recipient)).data;
+    assert.equal(afterUnfollow.length, 1);
+    assert.equal(afterUnfollow[0]._id, inbox[0]._id);
   });
 
   await t.test('administration is restricted to ADMIN and users own their profiles', async () => {

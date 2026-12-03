@@ -16,7 +16,7 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 ## Step 2A · Fix follow notification delivery and support the unread bell
 
 - [x] Comment creation already writes the comment and the post author's notification within the same MongoDB transaction when the author is a different user. Both writes roll back together.
-- [ ] Save the follow relationship and its notification in one transaction on the follow branch. Unfollow updates the relationship without creating a notification. Verify normal-user follow, unfollow, and rollback behavior. Keep the generic notification creation endpoint admin-only.
+- [x] Save the follow relationship and its notification in one transaction on the follow branch. Unfollow updates the relationship without creating a notification. HTTP integration tests verified normal-user follow, unfollow, and rollback behavior. Keep the generic notification creation endpoint admin-only.
 - [ ] Publish recipient-scoped APIs for unread count and marking notifications as read. Verify count changes, repeated read requests, and denied cross-recipient access.
 - [ ] If live tab updates are needed after the count API ships, provide an authenticated SSE signal that lets the client refetch its unread count. Verify recipient isolation and reconnect behavior.
 
