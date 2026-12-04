@@ -561,12 +561,60 @@ export class PostsService {
     return reply(200, { success: true, data });
   }
 
-  async approvePost(params: RouteParams) {
-    return this.updatePostStatus(params, { status: 'APPROVED' }, false);
+  async getModerationHistory({ id }: RouteParams, user: AuthenticatedUser) {
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      return reply(404, { success: false, message: 'Post not found' });
+    }
+    const reviewer = user.role === 'ADMIN' || user.role === 'MANAGER';
+    const post = await Post.findOne({
+      _id: id, isDeleted: { $ne: true }, ...(reviewer ? {} : { authorId: user._id }),
+    }).select('+moderationHistory').select('moderationHistory');
+    if (!post) return reply(404, { success: false, message: 'Post not found' });
+    return reply(200, { success: true, data: post.moderationHistory ?? [] });
   }
 
-  async rejectPost(params: RouteParams, body: InputBody) {
-    return this.updatePostStatus(params, { status: 'REJECTED', reason: body.reason }, false);
+  async resubmitPost({ id }: RouteParams, user: AuthenticatedUser) {
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      return reply(404, { success: false, message: 'Post not found' });
+    }
+    const filter = { _id: id, authorId: user._id, isDeleted: { $ne: true } };
+    const post = await Post.findOneAndUpdate(
+      { ...filter, status: 'REJECTED' },
+      this.moderationUpdate('PENDING', 'RESUBMITTED', user),
+      { new: true },
+    );
+    if (post) return reply(200, { success: true, data: post });
+    if (await Post.exists(filter)) {
+      return reply(409, { success: false, message: 'Only rejected posts can be resubmitted' });
+    }
+    return reply(404, { success: false, message: 'Post not found' });
+  }
+
+  private moderationUpdate(status: 'APPROVED' | 'PENDING' | 'REJECTED', action: string, user: AuthenticatedUser, reason?: string) {
+    const currentRound = { $ifNull: ['$reviewRound', 1] };
+    const round = action === 'RESUBMITTED' ? { $add: [currentRound, 1] } : currentRound;
+    return [{
+      $set: {
+        status,
+        reviewRound: round,
+        rejectionReason: reason === undefined ? '$REMOVE' : { $literal: reason },
+        moderationHistory: {
+          $concatArrays: [
+            { $ifNull: ['$moderationHistory', []] },
+            [{ action, actorId: user._id, actorUsername: { $literal: user.username }, at: '$NOW', round,
+              ...(reason === undefined ? {} : { reason: { $literal: reason } }) }],
+          ],
+        },
+      },
+    }];
+  }
+
+  async approvePost(params: RouteParams, user: AuthenticatedUser) {
+    return this.updatePostStatus(params, { status: 'APPROVED' }, user, false);
+  }
+
+  async rejectPost(params: RouteParams, body: InputBody, user: AuthenticatedUser) {
+    return this.updatePostStatus(params, { status: 'REJECTED', reason: body.reason }, user, false);
   }
 
   async getDashBoardMetrics() {
@@ -579,7 +627,7 @@ export class PostsService {
     return reply(200, { success: true, totalUsers, totalPosts, totalPendingPosts });
   }
 
-  async updatePostStatus(params: RouteParams, body: InputBody, includeMessage = true) {
+  async updatePostStatus(params: RouteParams, body: InputBody, user: AuthenticatedUser, includeMessage = true) {
     const { id } = params;
     const { status } = body;
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
@@ -594,13 +642,12 @@ export class PostsService {
       return reply(400, { success: false, message: 'Rejection reason is required' });
     }
 
-    const update = status === 'REJECTED'
-      ? { $set: { status, rejectionReason: reason } }
-      : { $set: { status }, $unset: { rejectionReason: 1 } };
+    const action = status === 'PENDING' ? 'RETURNED_TO_REVIEW' : status;
+    const update = this.moderationUpdate(status, action, user, status === 'REJECTED' ? reason : undefined);
     const data = await Post.findOneAndUpdate(
       { _id: id, isDeleted: { $ne: true } },
       update,
-      { new: true, runValidators: true },
+      { new: true },
     );
     if (!data) return reply(404, { success: false, message: 'Post not found' });
 
