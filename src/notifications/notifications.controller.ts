@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { sendResult, InputBody, RouteParams, CurrentUser, AuthenticatedUser } from '../common/http.js';
 import { AdminGuard, JwtAuthGuard } from '../common/auth.guards.js';
@@ -15,6 +15,26 @@ export class NotificationsController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.createNotification(body));
+  }
+
+  @Patch(':id/read')
+  @UseGuards(JwtAuthGuard)
+  async markRead(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: RouteParams,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.markRead(params, user));
+  }
+
+  @Get('unread-count')
+  @UseGuards(JwtAuthGuard)
+  async getUnreadCount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.service.getUnreadCount(user));
   }
 
   @Get(':userId')
