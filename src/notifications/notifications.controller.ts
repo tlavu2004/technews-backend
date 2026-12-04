@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post, Res, Sse, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { sendResult, InputBody, RouteParams, CurrentUser, AuthenticatedUser } from '../common/http.js';
 import { AdminGuard, JwtAuthGuard } from '../common/auth.guards.js';
+import { streamNotificationChanges } from './notification-events.js';
 import { NotificationsService } from './notifications.service.js';
 
 @Controller('notifications')
@@ -25,6 +26,12 @@ export class NotificationsController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.markRead(params, user));
+  }
+
+  @Sse('stream')
+  @UseGuards(JwtAuthGuard)
+  stream(@CurrentUser() user: AuthenticatedUser) {
+    return streamNotificationChanges(user._id.toString());
   }
 
   @Get('unread-count')

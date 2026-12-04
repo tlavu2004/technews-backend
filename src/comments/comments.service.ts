@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { reply, InputBody, AuthenticatedUser, RouteParams } from '../common/http.js';
 import Comment from "../models/commentModel.js";
 import Post from "../models/postModel.js";
+import { notifyRecipient } from '../notifications/notification-events.js';
 import Notification from "../models/notificationModel.js";
 
 @Injectable()
@@ -37,7 +38,7 @@ export class CommentsService {
     }
 
     try {
-      return await mongoose.connection.transaction(async (session) => {
+      const result = await mongoose.connection.transaction(async (session) => {
         const post = await Post.findOneAndUpdate(
           { _id: postId, status: 'APPROVED', isDeleted: { $ne: true } },
           { $inc: { totalCommentsCount: 1 } },
@@ -59,8 +60,10 @@ export class CommentsService {
         }
 
         await comment.populate({ path: 'authorId', select: 'profile', options: { session } });
-        return reply(201, { success: true, data: comment });
+        return { ...reply(201, { success: true, data: comment }), recipient: post.authorId.equals(user._id) ? undefined : post.authorId };
       });
+      if ('recipient' in result && result.recipient) notifyRecipient(result.recipient);
+      return result;
     } catch (error) {
       console.error(error);
       return reply(500, { success: false, message: 'Server Error' });
@@ -94,16 +97,19 @@ export class CommentsService {
     const filter = user.role === 'USER' ? { _id: id, authorId: user._id } : { _id: id };
 
     try {
-      return await mongoose.connection.transaction(async (session) => {
+      const result = await mongoose.connection.transaction(async (session) => {
         const comment = await Comment.findOneAndDelete(filter, { session });
         if (!comment) return this.commentNotFound();
 
         const totalCommentsCount = await Comment.countDocuments({ postId: comment.postId }).session(session);
         await Post.updateOne({ _id: comment.postId }, { totalCommentsCount }, { session });
+        const recipients = await Notification.distinct("userId", { commentId: comment._id }).session(session);
         await Notification.deleteMany({ commentId: comment._id }, { session });
 
-        return reply(200, { success: true, message: 'Comment deleted' });
+        return { ...reply(200, { success: true, message: 'Comment deleted' }), recipients };
       });
+      if ('recipients' in result) result.recipients.forEach(notifyRecipient);
+      return result;
     } catch (error) {
       console.error(error);
       return reply(500, { success: false, message: 'Server Error' });

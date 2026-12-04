@@ -45,3 +45,7 @@ The local HTTP integration suite passed all 9 tests against Docker MongoDB, incl
 | Gmail reset | PR #8 verified mailbox delivery, password reset, old JWT revocation, and sign-in with the new password. PR #9 reverified SMTP authentication after the mailer upgrade. |
 
 The checklist above defines frontend acceptance for the integration phase. Keep signed direct upload, API versioning, and Neo4j in separate changes with their own contracts and tests.
+
+## Live notification badge
+
+Authenticated GET /api/notifications/stream uses the bearer token and sends notifications-changed events with an empty JSON object. The server derives the recipient from the session. Refresh the unread count on each signal, including the initial event after a reconnect. Heartbeats arrive every 20 seconds, and connections end after two minutes so the client reauthenticates on reconnect. Keep focus refresh as a fallback. Signal delivery is local to a backend process. Multi-instance deployments need a shared event channel.
