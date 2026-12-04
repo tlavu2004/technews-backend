@@ -7,6 +7,7 @@ import User from "../models/userModel.js";
 import Post from "../models/postModel.js";
 import Category from "../models/categoryModel.js";
 import Tag from "../models/tagModel.js";
+import { notifyRecipient } from '../notifications/notification-events.js';
 import Notification from "../models/notificationModel.js";
 
 @Injectable()
@@ -143,7 +144,7 @@ export class UsersService {
     }
 
     try {
-      return await mongoose.connection.transaction(async (session) => {
+      const result = await mongoose.connection.transaction(async (session) => {
         const target = await User.findById(id).session(session);
         const actor = await User.findById(user._id).session(session);
         if (!target || !actor) {
@@ -166,8 +167,10 @@ export class UsersService {
           url: `/user/${actor._id}`,
         }).save({ session });
 
-        return reply(200, { success: true, message: 'User followed successfully' });
+        return { ...reply(200, { success: true, message: 'User followed successfully' }), recipient: target._id };
       });
+      if ('recipient' in result && result.recipient) notifyRecipient(result.recipient);
+      return result;
     } catch (error) {
       console.error(error);
       return reply(500, { success: false, message: 'Server Error' });

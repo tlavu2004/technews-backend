@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { reply, InputBody, RouteParams, AuthenticatedUser } from '../common/http.js';
 import mongoose from 'mongoose';
+import { notifyRecipient } from './notification-events.js';
 import Notification from '../models/notificationModel.js';
 
 @Injectable()
@@ -17,6 +18,7 @@ export class NotificationsService {
         createdAt: new Date()
       });
       await notification.save();
+      notifyRecipient(notification.userId);
       return reply(201, { success: true, data: notification });
     } catch (error) {
       console.error(error);
@@ -37,6 +39,7 @@ export class NotificationsService {
       { _id: id, userId: user._id },
       { $set: { isRead: true } },
     );
+    if (found && !found.isRead) notifyRecipient(user._id);
     return found
       ? reply(200, { success: true, message: 'Notification marked as read' })
       : reply(404, { success: false, message: 'Notification not found' });
