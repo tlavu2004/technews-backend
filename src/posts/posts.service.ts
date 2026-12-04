@@ -597,11 +597,11 @@ export class PostsService {
       $set: {
         status,
         reviewRound: round,
-        rejectionReason: reason === undefined ? '$REMOVE' : { $literal: reason },
+        rejectionReason: reason === undefined ? '$$REMOVE' : { $literal: reason },
         moderationHistory: {
           $concatArrays: [
             { $ifNull: ['$moderationHistory', []] },
-            [{ action, actorId: user._id, actorUsername: { $literal: user.username }, at: '$NOW', round,
+            [{ action, actorId: user._id, actorUsername: { $literal: user.username }, at: '$$NOW', round,
               ...(reason === undefined ? {} : { reason: { $literal: reason } }) }],
           ],
         },
