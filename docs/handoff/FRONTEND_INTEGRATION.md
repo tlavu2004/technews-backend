@@ -65,3 +65,11 @@ Authenticated GET /api/notifications/stream uses the bearer token and sends noti
 - POST /api/posts/search accepts reviewMode for the reviewer queue and workingCopies for the signed-in user's own posts (authorId must match). These views filter by working copy status and show the revision when present.
 - Send revisionId with approve/reject and when an author resubmits a rejected revision. Stale revision IDs return 409. Rejecting a revision keeps the current version published. Approving atomically promotes the revision. The source post ID and original publication date stay the same.
 - The review response includes approvalEligibility: ALLOWED, OTHER_REVIEWER_REQUIRED, or REASON_REQUIRED. For an initial submission, the author cannot approve their own work when another reviewer is available. For a revision, the same rule applies to its editor. Availability is defined as another non-banned Manager or Administrator account. The sole reviewer can self-approve with a non-empty reason. History records SELF_APPROVED with the reason and records revisionId for revision decisions.
+
+## Emergency post visibility
+
+- Manager and Administrator can PATCH /api/posts/:id/emergency-visibility with { "hidden": true, "reason": "Remove exposed personal data" }. Use hidden: false to restore. Both actions require a reason of 1 to 1000 characters after trimming.
+- Success returns HTTP 200 with the working copy and data.isHidden. Guests receive 401, ordinary users receive 403, missing/deleted posts return 404, and unpublished posts or repeated actions return 409. Invalid input returns 400.
+- While hidden, direct public access, search, bookmarks, public comment reads, new comments, views and votes exclude the post. The author and reviewers can still see it in their management views and read moderation history. Restore makes the approved version available at the same URL.
+- Hide and restore append EMERGENCY_HIDDEN or EMERGENCY_RESTORED with actor, time, review round and reason in the same write. A revision continues through its own review workflow. Approving a revision of a hidden post keeps the post hidden until a reviewer restores it.
+- The reviewer search supports reviewMode: true and hiddenOnly: true to find hidden posts regardless of the current working copy status.
