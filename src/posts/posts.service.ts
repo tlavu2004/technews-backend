@@ -1,7 +1,7 @@
 import cloudinary from 'cloudinary';
 import { Injectable } from '@nestjs/common';
 import { reply, QueryParams, InputBody, RouteParams, UploadedImage, AuthenticatedUser } from '../common/http.js';
-import Post from "../models/postModel.js";
+import Post, { publicPostFilter } from "../models/postModel.js";
 import User from '../models/userModel.js';
 import Comment from "../models/commentModel.js";
 import mongoose from 'mongoose';
@@ -16,8 +16,8 @@ export class PostsService {
   private readablePosts(user?: AuthenticatedUser): mongoose.FilterQuery<unknown> {
     const active = { isDeleted: { $ne: true } };
     if (user?.role === 'ADMIN' || user?.role === 'MANAGER') return active;
-    if (!user) return { ...active, status: 'APPROVED' };
-    return { ...active, $or: [{ status: 'APPROVED' }, { authorId: user._id }] };
+    if (!user) return publicPostFilter;
+    return { ...active, $or: [publicPostFilter, { authorId: user._id }] };
   }
 
   private otherReviewer(user: AuthenticatedUser) {
@@ -108,7 +108,10 @@ export class PostsService {
         }
         const workingCopies = Boolean(user && (reviewMode ||
             (body.workingCopies === true && typeof body.authorId === 'string' && user._id.equals(body.authorId))));
-        const visibility = this.readablePosts(user);
+        if (reviewMode && body.hiddenOnly === true) filter.isHidden = true;
+        const visibility = !workingCopies && user && reviewerRoles.includes(user.role)
+            ? { ...this.readablePosts(user), isHidden: { $ne: true } }
+            : this.readablePosts(user);
         let queryFilter: mongoose.FilterQuery<unknown> = { $and: [filter, visibility] };
 
         // Check if the request includes a userId for bookmarked posts
@@ -117,6 +120,7 @@ export class PostsService {
                 return reply(403, { success: false, message: 'Access denied. Bookmark owner required.' });
             }
             filter._id = { $in: user.bookmarkedPosts };
+            filter.isHidden = { $ne: true };
         }
 
         if (workingCopies) {
@@ -578,7 +582,8 @@ export class PostsService {
             ? { $pull: { upvotedPosts: postId } }
             : { $push: { upvotedPosts: postId } };
 
-        const updatedPost = await Post.findByIdAndUpdate(postId, updatePost, { new: true });
+        const updatedPost = await Post.findOneAndUpdate({ _id: postId, ...publicPostFilter }, updatePost, { new: true });
+        if (!updatedPost) return reply(404, { success: false, message: 'Post not found' });
         await User.findByIdAndUpdate(userId, updateUser, { new: true });
 
         return reply(200, { success: true, post: updatedPost });
@@ -608,7 +613,8 @@ export class PostsService {
             ? { $pull: { downvotedPosts: postId } }
             : { $push: { downvotedPosts: postId } };
 
-        const updatedPost = await Post.findByIdAndUpdate(postId, updatePost, { new: true });
+        const updatedPost = await Post.findOneAndUpdate({ _id: postId, ...publicPostFilter }, updatePost, { new: true });
+        if (!updatedPost) return reply(404, { success: false, message: 'Post not found' });
         await User.findByIdAndUpdate(userId, updateUser, { new: true });
 
         return reply(200, { success: true, post: updatedPost });
@@ -627,7 +633,7 @@ export class PostsService {
             return reply(404, { success: false, message: "User not found" });
         }
 
-        if (!await Post.exists({ _id: postId, ...this.readablePosts(actor) })) {
+        if (!await Post.exists({ _id: postId, ...this.readablePosts(actor), isHidden: { $ne: true } })) {
             return reply(404, { success: false, message: 'Post not found' });
         }
         const hasBookmarked = user.bookmarkedPosts.some((bookmark) => bookmark.equals(postId));
@@ -648,6 +654,47 @@ export class PostsService {
       .select('+revision');
     const hasOtherReviewer = Boolean(await this.otherReviewer(user));
     return reply(200, { success: true, data: posts.map(post => this.workingCopy(post, user, hasOtherReviewer)) });
+  }
+
+  async setEmergencyVisibility({ id }: RouteParams, body: InputBody, user: AuthenticatedUser) {
+    if (typeof body.hidden !== 'boolean') {
+      return reply(400, { success: false, message: 'A visibility action is required' });
+    }
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (!reason || reason.length > 1000) {
+      return reply(400, { success: false, message: 'Enter a reason between 1 and 1000 characters' });
+    }
+    if (!mongoose.isObjectIdOrHexString(id)) return reply(404, { success: false, message: 'Post not found' });
+
+    const active = { _id: id, isDeleted: { $ne: true } };
+    const hidden = body.hidden;
+    const hasOtherReviewer = Boolean(await this.otherReviewer(user));
+    const updated = await Post.findOneAndUpdate({
+      ...active,
+      status: 'APPROVED',
+      isHidden: hidden ? { $ne: true } : true,
+    }, [{
+      $set: {
+        isHidden: hidden,
+        moderationHistory: {
+          $concatArrays: [
+            { $ifNull: ['$moderationHistory', []] },
+            [{
+              action: hidden ? 'EMERGENCY_HIDDEN' : 'EMERGENCY_RESTORED',
+              actorId: user._id,
+              actorUsername: { $literal: user.username },
+              at: '$$NOW',
+              round: { $ifNull: ['$reviewRound', 1] },
+              reason: { $literal: reason },
+            }],
+          ],
+        },
+      },
+    }], { new: true }).select('+revision');
+
+    if (updated) return reply(200, { success: true, data: this.workingCopy(updated, user, hasOtherReviewer) });
+    if (await Post.exists(active)) return reply(409, { success: false, message: 'Only published posts can change visibility, and the requested state must differ' });
+    return reply(404, { success: false, message: 'Post not found' });
   }
 
   async getModerationHistory({ id }: RouteParams, user: AuthenticatedUser) {

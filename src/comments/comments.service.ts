@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { reply, InputBody, AuthenticatedUser, RouteParams } from '../common/http.js';
 import Comment from "../models/commentModel.js";
-import Post from "../models/postModel.js";
+import Post, { publicPostFilter } from "../models/postModel.js";
 import { notifyRecipient } from '../notifications/notification-events.js';
 import Notification from "../models/notificationModel.js";
 
@@ -16,7 +16,7 @@ export class CommentsService {
           localField: 'postId',
           foreignField: '_id',
           pipeline: [
-            { $match: { status: 'APPROVED', isDeleted: { $ne: true } } },
+            { $match: publicPostFilter },
             { $project: { _id: 1 } },
           ],
           as: 'publishedPost',
@@ -40,7 +40,7 @@ export class CommentsService {
     try {
       const result = await mongoose.connection.transaction(async (session) => {
         const post = await Post.findOneAndUpdate(
-          { _id: postId, status: 'APPROVED', isDeleted: { $ne: true } },
+          { _id: postId, ...publicPostFilter },
           { $inc: { totalCommentsCount: 1 } },
           { session },
         );
