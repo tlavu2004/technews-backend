@@ -22,7 +22,7 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 ## Step 2B · Complete moderation workflows
 
-- [ ] Define and implement author resubmission for rejected posts and moderation history. Verify ownership, role permissions, and state transitions. Publish the dev contract for the frontend.
+- [x] Define and implement author resubmission for rejected posts and moderation history. Verify ownership, role permissions, and state transitions. Publish the dev contract for the frontend. PR #15. Local NestJS and MongoDB checks verified owner resubmission (200), repeat after resubmission (409), non-owner resubmission (404), and history access for author and Manager (200), unrelated User (404), and guest (401). API contract: [frontend handoff](../handoff/FRONTEND_INTEGRATION.md#rejected-post-resubmission).
 - [ ] Implement pending revisions while keeping the approved public revision readable at the same URL.
 - [ ] Enforce separate reviewers where applicable and record the reason for a single-reviewer exception.
 - [ ] Implement authorized emergency hide and restore with a reason and an audit trail.
