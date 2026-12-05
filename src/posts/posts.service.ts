@@ -8,6 +8,9 @@ import mongoose from 'mongoose';
 import Tag from "../models/tagModel.js"; // Ensure Tag model is imported
 import Category from '../models/categoryModel.js';
 
+const reviewerRoles = ['ADMIN', 'MANAGER'];
+const editorialFields = ['title', 'content', 'thumbnail', 'thumbnailPublicId', 'categoryId', 'tagsId'] as const;
+
 @Injectable()
 export class PostsService {
   private readablePosts(user?: AuthenticatedUser): mongoose.FilterQuery<unknown> {
@@ -15,6 +18,38 @@ export class PostsService {
     if (user?.role === 'ADMIN' || user?.role === 'MANAGER') return active;
     if (!user) return { ...active, status: 'APPROVED' };
     return { ...active, $or: [{ status: 'APPROVED' }, { authorId: user._id }] };
+  }
+
+  private otherReviewer(user: AuthenticatedUser) {
+    return User.exists({ _id: { $ne: user._id }, role: { $in: reviewerRoles }, isBanned: { $ne: true } });
+  }
+
+  private workingCopy(post: InstanceType<typeof Post>, user: AuthenticatedUser, hasOtherReviewer = false) {
+    const revision = post.revision;
+    const self = (revision?.editorId ?? post.authorId?._id)?.equals(user._id);
+    return {
+      ...post.toJSON(),
+      ...(revision && {
+        title: revision.title, content: revision.content, thumbnail: revision.thumbnail,
+        categoryId: revision.categoryId, tagsId: revision.tagsId,
+        status: revision.status, rejectionReason: revision.rejectionReason,
+        revisionId: revision._id,
+      }),
+      approvalEligibility: self ? (hasOtherReviewer ? 'OTHER_REVIEWER_REQUIRED' : 'REASON_REQUIRED') : 'ALLOWED',
+    };
+  }
+
+  async getWorkingCopy({ id }: RouteParams, user: AuthenticatedUser) {
+    if (!mongoose.isObjectIdOrHexString(id)) return reply(404, { success: false, message: 'Post not found' });
+    const reviewer = reviewerRoles.includes(user.role);
+    const post = await Post.findOne({
+      _id: id, isDeleted: { $ne: true }, ...(reviewer ? {} : { authorId: user._id }),
+    }).select('+revision')
+      .populate('authorId', 'username profile isBanned')
+      .populate('categoryId', 'name slug').populate('tagsId', 'name slug')
+      .populate('revision.categoryId', 'name slug').populate('revision.tagsId', 'name slug');
+    if (!post) return reply(404, { success: false, message: 'Post not found' });
+    return reply(200, { success: true, data: this.workingCopy(post, user, reviewer && Boolean(await this.otherReviewer(user))) });
   }
 
   async searchPosts(query: QueryParams, body: InputBody, user?: AuthenticatedUser) {
@@ -67,7 +102,14 @@ export class PostsService {
             filter.createdAt = { $lte: new Date(body.endDate) };
         }
 
-        filter.$and = [this.readablePosts(user)];
+        const reviewMode = body.reviewMode === true;
+        if (reviewMode && (!user || !reviewerRoles.includes(user.role))) {
+            return reply(403, { success: false, message: 'Reviewer role required' });
+        }
+        const workingCopies = Boolean(user && (reviewMode ||
+            (body.workingCopies === true && typeof body.authorId === 'string' && user._id.equals(body.authorId))));
+        const visibility = this.readablePosts(user);
+        let queryFilter: mongoose.FilterQuery<unknown> = { $and: [filter, visibility] };
 
         // Check if the request includes a userId for bookmarked posts
         if (body.bookmarkedByUserId) {
@@ -77,32 +119,40 @@ export class PostsService {
             filter._id = { $in: user.bookmarkedPosts };
         }
 
-        // Find posts with pagination and sorting
-        const posts = await Post.find(filter)
+        if (workingCopies) {
+            const revisionFields = ['title', 'content', 'categoryId', 'tagsId', 'status'];
+            const draftFilter = Object.fromEntries(Object.entries(filter).map(([key, value]) => [
+                revisionFields.includes(key) ? 'revision.' + key : key,
+                key === '$or' ? [{ 'revision.title': value[0].title }, { 'revision.content': value[1].content }] : value,
+            ]));
+            queryFilter = { $and: [visibility, { $or: [
+                { ...filter, revision: { $exists: false } },
+                { ...draftFilter, 'revision._id': { $exists: true } },
+            ] }] };
+        }
+
+        const postsQuery = Post.find(queryFilter)
                                 .skip((page - 1) * size)
                                 .limit(size)
                                 .sort({ [sortField]: sortType })
                                 .populate('authorId', 'username profile isBanned')
                                 .populate('categoryId', 'name slug')
                                 .populate('tagsId', 'name slug');
-        // Count the total posts matching the filter for pagination purposes
-        const totalPosts = await Post.countDocuments(filter);
-
+        if (workingCopies) {
+            postsQuery.select('+revision').populate('revision.categoryId', 'name slug').populate('revision.tagsId', 'name slug');
+        }
+        const posts = await postsQuery;
+        const totalPosts = await Post.countDocuments(queryFilter);
+        const hasOtherReviewer = Boolean(reviewMode && user && await this.otherReviewer(user));
+        const data = workingCopies && user
+            ? posts.map(post => this.workingCopy(post, user, hasOtherReviewer))
+            : posts;
         return reply(200, {
-            success: true,
-            size: size,
-            page: page,
-            totalPosts: totalPosts,
-            totalItems: Math.ceil(totalPosts / size),
-            data: posts
+            success: true, size, page, totalPosts, totalItems: Math.ceil(totalPosts / size), data
         });
     } catch (error) {
         console.error(error);
-        return reply(500, {
-            success: false,
-            message: 'Server Error',
-            error: error.message
-        });
+        return reply(500, { success: false, message: 'Server Error' });
     }
   }
 
@@ -248,16 +298,52 @@ export class PostsService {
         if (tags !== undefined) post.tagsId = tagIds;
 
         const filter = { _id: id, isDeleted: { $ne: true }, ...(user.role === 'USER' ? { authorId: user._id } : {}) };
-        const current = await Post.findOne(filter).select('+thumbnailPublicId').session(session);
+        const current = await Post.findOne(filter).select('+thumbnailPublicId +revision').session(session);
         if (!current) {
             await session.abortTransaction();
             return reply(404, { success: false, message: 'Post not found' });
         }
 
-        if (user.role === 'USER' && current.status === 'APPROVED' && Object.values(post).some(value => value !== undefined)) {
-            post.status = 'PENDING';
+        if (body.editRevisionId !== undefined && body.editRevisionId !== (current.revision?._id.toString() ?? '')) {
+            await session.abortTransaction();
+            return reply(409, { success: false, message: 'The working copy changed. Reload before saving.' });
         }
 
+        if (current.status === 'APPROVED') {
+            const source = current.revision ?? current;
+            const changed = editorialFields.some(field => post[field] !== undefined &&
+                JSON.stringify(post[field]) !== JSON.stringify(source[field])) || Boolean(file);
+            if (!changed) {
+                await session.commitTransaction();
+                committed = true;
+                return reply(200, { success: true, data: this.workingCopy(current, user) });
+            }
+            if (post.thumbnail !== undefined && post.thumbnail !== source.thumbnail && current.revision?.thumbnailPublicId) {
+                previousImage = { path: source.thumbnail, filename: current.revision.thumbnailPublicId };
+            }
+            const revision = {
+                _id: new mongoose.Types.ObjectId(),
+                title: post.title ?? source.title,
+                content: post.content ?? source.content,
+                thumbnail: post.thumbnail ?? source.thumbnail,
+                thumbnailPublicId: file?.filename ?? (post.thumbnail === undefined || post.thumbnail === source.thumbnail ? source.thumbnailPublicId : undefined),
+                categoryId: post.categoryId ?? source.categoryId,
+                tagsId: post.tagsId ?? source.tagsId,
+                editorId: user._id,
+                status: current.revision?.status ?? 'PENDING',
+                rejectionReason: current.revision?.rejectionReason,
+            };
+            const updated = await Post.findOneAndUpdate(filter, {
+                $set: { revision, updatedAt: new Date(),
+                    ...(!current.revision && { reviewRound: current.reviewRound + 1 }) },
+            }, { new: true, runValidators: true, session }).select('+revision');
+            if (!updated) throw new Error('Could not save revision');
+            await session.commitTransaction();
+            committed = true;
+            return reply(200, { success: true, data: this.workingCopy(updated, user) });
+        }
+
+        post.updatedAt = new Date();
         const changedThumbnail = post.thumbnail !== undefined && post.thumbnail !== current.thumbnail;
         if (changedThumbnail && current.thumbnailPublicId) {
             previousImage = { path: current.thumbnail, filename: current.thumbnailPublicId };
@@ -302,7 +388,8 @@ export class PostsService {
 
     try {
       const referenced = await Post.exists({
-        $or: [{ thumbnailPublicId: image.filename }, { thumbnail: image.path }],
+        $or: [{ thumbnailPublicId: image.filename }, { thumbnail: image.path },
+          { 'revision.thumbnailPublicId': image.filename }, { 'revision.thumbnail': image.path }],
       });
       if (referenced) return;
       const result = await cloudinary.v2.uploader.destroy(image.filename, { invalidate: true });
@@ -556,9 +643,11 @@ export class PostsService {
     }
   }
 
-  async getPendingPosts() {
-    const data = await Post.find({ status: 'PENDING', isDeleted: { $ne: true } });
-    return reply(200, { success: true, data });
+  async getPendingPosts(user: AuthenticatedUser) {
+    const posts = await Post.find({ isDeleted: { $ne: true }, $or: [{ status: 'PENDING' }, { 'revision.status': 'PENDING' }] })
+      .select('+revision');
+    const hasOtherReviewer = Boolean(await this.otherReviewer(user));
+    return reply(200, { success: true, data: posts.map(post => this.workingCopy(post, user, hasOtherReviewer)) });
   }
 
   async getModerationHistory({ id }: RouteParams, user: AuthenticatedUser) {
@@ -573,11 +662,28 @@ export class PostsService {
     return reply(200, { success: true, data: post.moderationHistory ?? [] });
   }
 
-  async resubmitPost({ id }: RouteParams, user: AuthenticatedUser) {
+  async resubmitPost({ id }: RouteParams, body: InputBody, user: AuthenticatedUser) {
     if (!mongoose.isObjectIdOrHexString(id)) {
       return reply(404, { success: false, message: 'Post not found' });
     }
     const filter = { _id: id, authorId: user._id, isDeleted: { $ne: true } };
+    const revision = await Post.findOne({ ...filter, status: 'APPROVED', 'revision.status': 'REJECTED' }).select('+revision');
+    if (revision?.revision) {
+      const previousId = revision.revision._id;
+      if (typeof body.revisionId !== 'string' || !previousId.equals(body.revisionId)) {
+        return reply(409, { success: false, message: 'The revision changed. Refresh before resubmitting.' });
+      }
+      const nextId = new mongoose.Types.ObjectId();
+      const update = this.moderationUpdate('PENDING', 'RESUBMITTED', user, undefined, nextId);
+      update[0].$set['revision._id'] = nextId;
+      const post = await Post.findOneAndUpdate(
+        { ...filter, 'revision._id': previousId, 'revision.status': 'REJECTED' },
+        update, { new: true },
+      ).select('+revision');
+      return post ? reply(200, { success: true, data: this.workingCopy(post, user) })
+        : reply(409, { success: false, message: 'The revision changed. Refresh and try again.' });
+    }
+
     const post = await Post.findOneAndUpdate(
       { ...filter, status: 'REJECTED' },
       this.moderationUpdate('PENDING', 'RESUBMITTED', user),
@@ -590,18 +696,28 @@ export class PostsService {
     return reply(404, { success: false, message: 'Post not found' });
   }
 
-  private moderationUpdate(status: 'APPROVED' | 'PENDING' | 'REJECTED', action: string, user: AuthenticatedUser, reason?: string) {
+  private moderationUpdate(status: 'APPROVED' | 'PENDING' | 'REJECTED', action: string, user: AuthenticatedUser, reason?: string, revisionId?: mongoose.Types.ObjectId) {
     const currentRound = { $ifNull: ['$reviewRound', 1] };
     const round = action === 'RESUBMITTED' ? { $add: [currentRound, 1] } : currentRound;
+    const publishedRevision = revisionId && status === 'APPROVED';
+    const stateKey = revisionId && !publishedRevision ? 'revision.status' : 'status';
+    const reasonKey = revisionId && !publishedRevision ? 'revision.rejectionReason' : 'rejectionReason';
+    const promotion = publishedRevision ? Object.fromEntries(editorialFields.map(field => [
+      field, { $ifNull: ['$revision.' + field, '$$REMOVE'] },
+    ])) : {};
     return [{
       $set: {
-        status,
+        ...promotion,
+        ...(publishedRevision && { revision: '$$REMOVE' }),
+        [stateKey]: status,
+        updatedAt: '$$NOW',
         reviewRound: round,
-        rejectionReason: reason === undefined ? '$$REMOVE' : { $literal: reason },
+        [reasonKey]: status === 'REJECTED' && reason !== undefined ? { $literal: reason } : '$$REMOVE',
         moderationHistory: {
           $concatArrays: [
             { $ifNull: ['$moderationHistory', []] },
             [{ action, actorId: user._id, actorUsername: { $literal: user.username }, at: '$$NOW', round,
+              ...(revisionId && { revisionId }),
               ...(reason === undefined ? {} : { reason: { $literal: reason } }) }],
           ],
         },
@@ -609,12 +725,12 @@ export class PostsService {
     }];
   }
 
-  async approvePost(params: RouteParams, user: AuthenticatedUser) {
-    return this.updatePostStatus(params, { status: 'APPROVED' }, user, false);
+  async approvePost(params: RouteParams, body: InputBody, user: AuthenticatedUser) {
+    return this.updatePostStatus(params, { ...body, status: 'APPROVED' }, user, false);
   }
 
   async rejectPost(params: RouteParams, body: InputBody, user: AuthenticatedUser) {
-    return this.updatePostStatus(params, { status: 'REJECTED', reason: body.reason }, user, false);
+    return this.updatePostStatus(params, { ...body, status: 'REJECTED' }, user, false);
   }
 
   async getDashBoardMetrics() {
@@ -622,7 +738,7 @@ export class PostsService {
     const [totalUsers, totalPosts, totalPendingPosts] = await Promise.all([
       User.countDocuments(),
       Post.countDocuments(active),
-      Post.countDocuments({ ...active, status: 'PENDING' }),
+      Post.countDocuments({ ...active, $or: [{ status: 'PENDING' }, { 'revision.status': 'PENDING' }] }),
     ]);
     return reply(200, { success: true, totalUsers, totalPosts, totalPendingPosts });
   }
@@ -642,18 +758,46 @@ export class PostsService {
       return reply(400, { success: false, message: 'Rejection reason is required' });
     }
 
-    const action = status === 'PENDING' ? 'RETURNED_TO_REVIEW' : status;
-    const update = this.moderationUpdate(status, action, user, status === 'REJECTED' ? reason : undefined);
-    const data = await Post.findOneAndUpdate(
-      { _id: id, isDeleted: { $ne: true } },
-      update,
-      { new: true },
-    );
-    if (!data) return reply(404, { success: false, message: 'Post not found' });
+    const active = { _id: id, isDeleted: { $ne: true } };
+    const current = await Post.findOne(active).select('+revision +thumbnailPublicId');
+    if (!current) return reply(404, { success: false, message: 'Post not found' });
+    const revision = current.revision;
+    if (revision ? (typeof body.revisionId !== "string" || !revision._id.equals(body.revisionId)) : body.revisionId !== undefined) {
+      return reply(409, { success: false, message: 'The review copy changed. Refresh before reviewing.' });
+    }
+    if (current.status === 'APPROVED' && !revision) {
+      return reply(409, { success: false, message: 'There is no revision to review' });
+    }
+    if (revision && revision.status !== 'PENDING') {
+      return reply(409, { success: false, message: 'The author must resubmit this revision for review' });
+    }
+    if (revision && status === 'PENDING') {
+      return reply(409, { success: false, message: 'The revision is already pending review' });
+    }
+    const selfApproval = status === 'APPROVED' && (revision?.editorId ?? current.authorId).equals(user._id);
+    if (selfApproval && await this.otherReviewer(user)) {
+      return reply(403, { success: false, message: 'Another reviewer must approve this submission' });
+    }
+    if (selfApproval && !reason) {
+      return reply(400, { success: false, message: 'A reason is required for single-reviewer approval' });
+    }
+
+    const action = selfApproval ? 'SELF_APPROVED' : status === 'PENDING' ? 'RETURNED_TO_REVIEW' : status;
+    const update = this.moderationUpdate(status, action, user,
+      status === 'REJECTED' || selfApproval ? reason : undefined, revision?._id);
+    const data = await Post.findOneAndUpdate({
+      ...active, status: current.status,
+      updatedAt: current.$isDefault('updatedAt') ? { $exists: false } : current.updatedAt,
+      ...(revision ? { 'revision._id': revision._id, 'revision.status': revision.status } : { revision: { $exists: false } }),
+    }, update, { new: true }).select('+revision');
+    if (!data) return reply(409, { success: false, message: 'The review copy changed. Refresh before reviewing.' });
+    if (revision && status === 'APPROVED' && current.thumbnailPublicId && revision.thumbnailPublicId !== current.thumbnailPublicId) {
+      await this.removeUnreferencedThumbnail({ path: current.thumbnail, filename: current.thumbnailPublicId });
+    }
 
     return reply(200, {
       success: true,
-      data,
+      data: this.workingCopy(data, user),
       ...(includeMessage ? { message: `Post status updated to ${status}` } : {}),
       ...(status === 'REJECTED' ? { reason } : {}),
     });

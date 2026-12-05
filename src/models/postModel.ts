@@ -7,7 +7,21 @@ const moderationEntry = new mongoose.Schema({
   at: { type: Date, required: true },
   round: { type: Number, required: true },
   reason: String,
+  revisionId: mongoose.Schema.Types.ObjectId,
 }, { _id: false });
+
+const revisionSchema = new mongoose.Schema({
+  _id: { type: mongoose.Schema.Types.ObjectId, required: true },
+  title: { type: String, required: true },
+  content: { type: String, required: true },
+  thumbnail: { type: String, required: true },
+  thumbnailPublicId: String,
+  categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
+  tagsId: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Tag' }],
+  editorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  status: { type: String, enum: ['PENDING', 'REJECTED'], required: true },
+  rejectionReason: String,
+});
 
 const postSchema = new mongoose.Schema({
   title: { type: String, required: true },
@@ -26,6 +40,7 @@ const postSchema = new mongoose.Schema({
   totalCommentsCount: { type: Number, default: 0 },
   bookmarkedByAccountId: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Account' }],
   status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
+  revision: { type: revisionSchema, select: false },
   reviewRound: { type: Number, default: 1 },
   moderationHistory: { type: [moderationEntry], select: false },
   rejectionReason: { type: String },
@@ -37,6 +52,7 @@ const postSchema = new mongoose.Schema({
 postSchema.set('toJSON', {
   transform(_document, result) {
     delete result.thumbnailPublicId;
+    delete result.revision;
     return result;
   },
 });

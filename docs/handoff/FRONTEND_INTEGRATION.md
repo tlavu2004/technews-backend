@@ -56,3 +56,12 @@ Authenticated GET /api/notifications/stream uses the bearer token and sends noti
 - Authenticated GET `/api/posts/:id/moderation-history` is available to the author, Manager and Administrator. Other users receive 404, and unauthenticated requests receive 401. History is excluded from public post responses.
 - The history response contains chronological entries: `{ "action": "REJECTED", "actorId": "...", "actorUsername": "reviewer", "at": "2026-12-05T10:00:00.000Z", "round": 1, "reason": "Add sources" }`. Existing posts have no pre-release entries. Approval, rejection, return to review and resubmission append an entry in the same write as the state change.
 - Round 1 is the initial submission. An author resubmission starts the next review round. Rounds identify review attempts and do not store snapshots of article content.
+
+## Published post revisions
+
+- GET /api/posts/:id continues to return the published version at the same URL. Search, comments, voting and bookmarks continue to use the published post ID.
+- Authenticated GET /api/posts/:id/working-copy returns the working copy for the author, Manager or Administrator. Unrelated users receive 404. It uses the normal post response fields and includes revisionId when returning a separate revision.
+- PUT /api/posts/:id still uses multipart. An edit to a published post writes a private revision. Pass editRevisionId from the working copy (an empty string when there is no revision) to detect a stale form. Unchanged post saves do not create a revision.
+- POST /api/posts/search accepts reviewMode for the reviewer queue and workingCopies for the signed-in user's own posts (authorId must match). These views filter by working copy status and show the revision when present.
+- Send revisionId with approve/reject and when an author resubmits a rejected revision. Stale revision IDs return 409. Rejecting a revision keeps the current version published. Approving atomically promotes the revision. The source post ID and original publication date stay the same.
+- The review response includes approvalEligibility: ALLOWED, OTHER_REVIEWER_REQUIRED, or REASON_REQUIRED. For an initial submission, the author cannot approve their own work when another reviewer is available. For a revision, the same rule applies to its editor. Availability is defined as another non-banned Manager or Administrator account. The sole reviewer can self-approve with a non-empty reason. History records SELF_APPROVED with the reason and records revisionId for revision decisions.

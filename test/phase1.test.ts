@@ -364,8 +364,52 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     });
     assert.equal(edited.data.status, 'PENDING');
     assert.equal(edited.data.authorId, author.user._id);
-    assert.equal((await request('GET', '/comments', 200)).data.length, 0);
-    await request('GET', path, 404);
+    const firstRevisionId = edited.data.revisionId;
+    assert.ok(firstRevisionId);
+    assert.equal((await request('GET', '/comments', 200)).data.length, 1);
+    const live = (await request('GET', path, 200)).data;
+    assert.equal(live.title, 'NestJS phase one');
+    assert.equal(live.revision, undefined);
+    await request('GET', path + '/working-copy', 401);
+    await request('GET', path + '/working-copy', 404, other);
+    assert.equal((await request('GET', path + '/working-copy', 200, author)).data.title, 'Updated article');
+    const queue = await request('POST', searchPath, 200, { ...manager, body: { reviewMode: true, status: 'PENDING', search: 'Updated article' } });
+    assert.equal(queue.data[0].revisionId, firstRevisionId);
+    const ownCopies = await request('POST', searchPath, 200, { ...author, body: { workingCopies: true, authorId: author.user._id, status: 'PENDING' } });
+    assert.equal(ownCopies.data[0].revisionId, firstRevisionId);
+
+    await request('POST', path + '/reject', 200, { ...manager, body: { revisionId: firstRevisionId, reason: 'Add a source' } });
+    assert.equal((await request('GET', path, 200)).data.title, live.title);
+    await request('POST', path + '/resubmit', 404, { ...manager, body: { revisionId: firstRevisionId } });
+    const resubmitted = await request('POST', path + '/resubmit', 200, { ...author, body: { revisionId: firstRevisionId } });
+    const nextRevisionId = resubmitted.data.revisionId;
+    assert.notEqual(nextRevisionId, firstRevisionId);
+    await request('POST', path + '/approve', 409, { ...manager, body: { revisionId: firstRevisionId } });
+
+    const reviewerEdit = await request('PUT', path, 200, { ...manager, body: {
+      editRevisionId: nextRevisionId, title: 'Reviewer edit',
+    } });
+    const reviewerRevisionId = reviewerEdit.data.revisionId;
+    assert.equal((await request('GET', path + '/working-copy', 200, manager)).data.approvalEligibility, 'OTHER_REVIEWER_REQUIRED');
+    await request('POST', path + '/approve', 403, { ...manager, body: { revisionId: reviewerRevisionId, reason: 'Self review' } });
+    await request('POST', path + '/approve', 200, { ...admin, body: { revisionId: reviewerRevisionId } });
+    assert.equal((await request('GET', path, 200)).data.title, 'Reviewer edit');
+    assert.equal((await request('GET', path + '/working-copy', 200, author)).data.revisionId, undefined);
+
+    const soloEdit = await request('PUT', path, 200, { ...manager, body: { title: 'Sole reviewer edit' } });
+    await User.updateOne({ _id: admin.user._id }, { role: 'USER' });
+    try {
+      assert.equal((await request('GET', path + '/working-copy', 200, manager)).data.approvalEligibility, 'REASON_REQUIRED');
+      const soloRevisionId = soloEdit.data.revisionId;
+      await request('POST', path + '/approve', 400, { ...manager, body: { revisionId: soloRevisionId } });
+      await request('POST', path + '/approve', 200, { ...manager, body: { revisionId: soloRevisionId, reason: 'Only available reviewer' } });
+      const latest = (await request('GET', path + '/moderation-history', 200, author)).data.at(-1);
+      assert.equal(latest.action, 'SELF_APPROVED');
+      assert.equal(latest.reason, 'Only available reviewer');
+      assert.equal(latest.revisionId, soloRevisionId);
+    } finally {
+      await User.updateOne({ _id: admin.user._id }, { role: 'ADMIN' });
+    }
   });
 
   await t.test('follow delivers one recipient notification and rolls back on write failure', async () => {
