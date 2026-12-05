@@ -17,8 +17,8 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 - [x] Comment creation already writes the comment and the post author's notification within the same MongoDB transaction when the author is a different user. Both writes roll back together.
 - [x] Save the follow relationship and its notification in one transaction on the follow branch. Unfollow updates the relationship without creating a notification. HTTP integration tests verified normal-user follow, unfollow, and rollback behavior. Keep the generic notification creation endpoint admin-only.
-- [ ] Publish recipient-scoped APIs for unread count and marking notifications as read. Verify count changes, repeated read requests, and denied cross-recipient access.
-- [ ] If live tab updates are needed after the count API ships, provide an authenticated SSE signal that lets the client refetch its unread count. Verify recipient isolation and reconnect behavior.
+- [x] Publish recipient-scoped APIs for unread count and marking notifications as read. Verify count changes, repeated read requests, and denied cross-recipient access. PR #13. Local HTTP verification confirmed count changes, idempotent repeat reads, and cross-recipient denial.
+- [x] If live tab updates are needed after the count API ships, provide an authenticated SSE signal that lets the client refetch its unread count. Verify recipient isolation and reconnect behavior. PR #14. Local HTTP verification confirmed stream authentication, recipient isolation, and delivery after reconnect.
 
 ## Step 2B · Complete moderation workflows
 
