@@ -1,5 +1,14 @@
 import mongoose from "mongoose";
 
+const moderationEntry = new mongoose.Schema({
+  action: { type: String, required: true },
+  actorId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  actorUsername: { type: String, required: true },
+  at: { type: Date, required: true },
+  round: { type: Number, required: true },
+  reason: String,
+}, { _id: false });
+
 const postSchema = new mongoose.Schema({
   title: { type: String, required: true },
   thumbnail: { type: String, required: true },
@@ -17,6 +26,8 @@ const postSchema = new mongoose.Schema({
   totalCommentsCount: { type: Number, default: 0 },
   bookmarkedByAccountId: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Account' }],
   status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
+  reviewRound: { type: Number, default: 1 },
+  moderationHistory: { type: [moderationEntry], select: false },
   rejectionReason: { type: String },
   isDeleted: { type: Boolean, default: false },
   views: { type: Number, default: 0 }

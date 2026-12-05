@@ -156,32 +156,56 @@ export class PostsController {
     return sendResult(response, await this.service.toggleBookmark(params, user));
   }
 
+  @Post(':id/resubmit')
+  @UseGuards(JwtAuthGuard)
+  async resubmitPost(
+    @Param() params: RouteParams,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.resubmitPost(params, user));
+  }
+
+  @Get(':id/moderation-history')
+  @UseGuards(JwtAuthGuard)
+  async getModerationHistory(
+    @Param() params: RouteParams,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.service.getModerationHistory(params, user));
+  }
+
   @Post(':id/approve')
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async approvePost(
     @Param() params: RouteParams,
+    @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.approvePost(params));
+    return sendResult(response, await this.service.approvePost(params, user));
   }
 
   @Post(':id/reject')
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async rejectPost(
     @Param() params: RouteParams,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.rejectPost(params, body));
+    return sendResult(response, await this.service.rejectPost(params, body, user));
   }
 
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async updatePostStatus(
     @Param() params: RouteParams,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.updatePostStatus(params, body));
+    return sendResult(response, await this.service.updatePostStatus(params, body, user));
   }
 }

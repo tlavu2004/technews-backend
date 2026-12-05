@@ -17,12 +17,12 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 - [x] Comment creation already writes the comment and the post author's notification within the same MongoDB transaction when the author is a different user. Both writes roll back together.
 - [x] Save the follow relationship and its notification in one transaction on the follow branch. Unfollow updates the relationship without creating a notification. HTTP integration tests verified normal-user follow, unfollow, and rollback behavior. Keep the generic notification creation endpoint admin-only.
-- [ ] Publish recipient-scoped APIs for unread count and marking notifications as read. Verify count changes, repeated read requests, and denied cross-recipient access.
-- [ ] If live tab updates are needed after the count API ships, provide an authenticated SSE signal that lets the client refetch its unread count. Verify recipient isolation and reconnect behavior.
+- [x] Publish recipient-scoped APIs for unread count and marking notifications as read. Verify count changes, repeated read requests, and denied cross-recipient access. PR #13. Local HTTP verification confirmed count changes, idempotent repeat reads, and cross-recipient denial.
+- [x] If live tab updates are needed after the count API ships, provide an authenticated SSE signal that lets the client refetch its unread count. Verify recipient isolation and reconnect behavior. PR #14. Local HTTP verification confirmed stream authentication, recipient isolation, and delivery after reconnect.
 
 ## Step 2B · Complete moderation workflows
 
-- [ ] Define and implement author resubmission for rejected posts and moderation history. Verify ownership, role permissions, and state transitions. Publish the dev contract for the frontend.
+- [x] Define and implement author resubmission for rejected posts and moderation history. Verify ownership, role permissions, and state transitions. Publish the dev contract for the frontend. PR #15. Local NestJS and MongoDB checks verified owner resubmission (200), repeat after resubmission (409), non-owner resubmission (404), and history access for author and Manager (200), unrelated User (404), and guest (401). API contract: [frontend handoff](../handoff/FRONTEND_INTEGRATION.md#rejected-post-resubmission).
 - [ ] Implement pending revisions while keeping the approved public revision readable at the same URL.
 - [ ] Enforce separate reviewers where applicable and record the reason for a single-reviewer exception.
 - [ ] Implement authorized emergency hide and restore with a reason and an audit trail.

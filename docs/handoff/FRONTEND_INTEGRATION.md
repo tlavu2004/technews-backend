@@ -49,3 +49,10 @@ The checklist above defines frontend acceptance for the integration phase. Keep 
 ## Live notification badge
 
 Authenticated GET /api/notifications/stream uses the bearer token and sends notifications-changed events with an empty JSON object. The server derives the recipient from the session. Refresh the unread count on each signal, including the initial event after a reconnect. Heartbeats arrive every 20 seconds, and connections end after two minutes so the client reauthenticates on reconnect. Keep focus refresh as a fallback. Signal delivery is local to a backend process. Multi-instance deployments need a shared event channel.
+
+## Rejected post resubmission
+
+- Authenticated POST `/api/posts/:id/resubmit` accepts no body and returns `{ "success": true, "data": { "_id": "...", "status": "PENDING", "reviewRound": 2 } }` (post fields abbreviated). Only the author can resubmit. A missing, deleted or unrelated post returns 404. An owned post outside REJECTED returns 409. Editing a rejected post alone keeps it rejected.
+- Authenticated GET `/api/posts/:id/moderation-history` is available to the author, Manager and Administrator. Other users receive 404, and unauthenticated requests receive 401. History is excluded from public post responses.
+- The history response contains chronological entries: `{ "action": "REJECTED", "actorId": "...", "actorUsername": "reviewer", "at": "2026-12-05T10:00:00.000Z", "round": 1, "reason": "Add sources" }`. Existing posts have no pre-release entries. Approval, rejection, return to review and resubmission append an entry in the same write as the state change.
+- Round 1 is the initial submission. An author resubmission starts the next review round. Rounds identify review attempts and do not store snapshots of article content.
