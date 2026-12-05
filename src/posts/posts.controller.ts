@@ -63,9 +63,10 @@ export class PostsController {
   @Get('pending')
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async getPendingPosts(
+    @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.getPendingPosts());
+    return sendResult(response, await this.service.getPendingPosts(user));
   }
 
   @Get('metrics')
@@ -74,6 +75,17 @@ export class PostsController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendResult(response, await this.service.getDashBoardMetrics());
+  }
+
+  @Get(':id/working-copy')
+  @UseGuards(JwtAuthGuard)
+  async getWorkingCopy(
+    @Param() params: RouteParams,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.service.getWorkingCopy(params, user));
   }
 
   @Get(':id')
@@ -160,10 +172,11 @@ export class PostsController {
   @UseGuards(JwtAuthGuard)
   async resubmitPost(
     @Param() params: RouteParams,
+    @Body() body: InputBody = {},
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.resubmitPost(params, user));
+    return sendResult(response, await this.service.resubmitPost(params, body, user));
   }
 
   @Get(':id/moderation-history')
@@ -182,9 +195,10 @@ export class PostsController {
   async approvePost(
     @Param() params: RouteParams,
     @CurrentUser() user: AuthenticatedUser,
+    @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
-    return sendResult(response, await this.service.approvePost(params, user));
+    return sendResult(response, await this.service.approvePost(params, body, user));
   }
 
   @Post(':id/reject')
