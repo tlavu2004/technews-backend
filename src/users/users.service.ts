@@ -109,7 +109,13 @@ export class UsersService {
     const { username, email, profile } = body;
 
     try {
-      const updatedUser = await User.findByIdAndUpdate(id, { username, email, profile }, { new: true });
+      const fields: Record<string, string> = {};
+      if (typeof username === 'string') fields.username = username;
+      if (typeof email === 'string') fields.email = email;
+      for (const field of ['name', 'bio', 'avatar'] as const) {
+        if (typeof profile?.[field] === 'string') fields['profile.' + field] = profile[field];
+      }
+      const updatedUser = await User.findByIdAndUpdate(id, { $set: fields }, { new: true });
       return reply(200, { success: true, data: updatedUser });
     } catch (error) {
       console.error(error);
