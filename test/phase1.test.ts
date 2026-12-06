@@ -239,7 +239,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     const committedUpload = uploaded.at(2);
     assert.ok(committedUpload);
     assert.deepEqual(destroyed, [committedUpload.public_id]);
-    const root = process.env.CLOUDINARY_MEDIA_ROOT?.trim() || 'technews/dev';
+    const root = process.env.CLOUDINARY_MEDIA_ROOT?.trim() || 'technews/local';
     const folders = [
       root + '/posts/inline', root + '/users/' + author.user._id + '/avatar',
       root + '/posts/thumbnails', root + '/posts/thumbnails',

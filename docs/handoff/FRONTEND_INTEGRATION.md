@@ -86,10 +86,10 @@ The old avatar endpoint remains available during rollout. Thumbnail and editor i
 
 ### Cloudinary folder layout
 
-Set CLOUDINARY_MEDIA_ROOT to technews/dev on dev and technews/prod on production. Local development defaults to technews/dev; production requires an explicit value. The Cloudinary product environment uses dynamic folders. Each upload supplies both asset_folder for Media Library placement and a public ID under that folder.
+Set CLOUDINARY_MEDIA_ROOT to technews/dev on dev and technews/prod on production. Local development defaults to technews/local; production requires an explicit value. The Cloudinary product environment uses dynamic folders. Each upload supplies both asset_folder for Media Library placement and a public ID under that folder.
 
-- Avatar (including legacy upload): technews/dev/users/{userId}/avatar/{uuid}
-- Post thumbnail: technews/dev/posts/thumbnails/{uuid}
-- Inline editor image: technews/dev/posts/inline/{uuid}
+- Avatar (including legacy upload): technews/local/users/{userId}/avatar/{uuid}
+- Post thumbnail: technews/local/posts/thumbnails/{uuid}
+- Inline editor image: technews/local/posts/inline/{uuid}
 
 New uploads use these locations. Existing stored URLs and upload routes are unchanged.
