@@ -3,6 +3,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import cloudinary from 'cloudinary';
 import mongoose from 'mongoose';
 import { AuthenticatedUser, InputBody, reply } from '../common/http.js';
+import { avatarFolder } from '../common/media-paths.js';
 import AvatarUpload from '../models/avatarUploadModel.js';
 import User from '../models/userModel.js';
 
@@ -47,11 +48,13 @@ export class AvatarService implements OnModuleInit, OnModuleDestroy {
       return reply(503, { success: false, code: 'AVATAR_UNAVAILABLE', message: 'Avatar upload is unavailable' });
     }
     const now = Date.now();
-    const publicId = 'TechNews/avatars/' + user._id + '/' + randomUUID();
+    const folder = avatarFolder(user._id);
+    const publicId = folder + '/' + randomUUID();
     const expiresAt = new Date(now + grantDuration);
     const fields = {
       timestamp: Math.floor(now / 1000),
       public_id: publicId,
+      asset_folder: folder,
       allowed_formats: formats.join(','),
       overwrite: 'false',
     };

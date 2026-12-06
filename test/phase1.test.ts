@@ -239,7 +239,13 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     const committedUpload = uploaded.at(2);
     assert.ok(committedUpload);
     assert.deepEqual(destroyed, [committedUpload.public_id]);
-    assert.ok(uploaded.every((options) => options.folder === 'TechNew/Blog'));
+    const root = process.env.CLOUDINARY_MEDIA_ROOT?.trim() || 'technews/dev';
+    const folders = [
+      root + '/posts/inline', root + '/users/' + author.user._id + '/avatar',
+      root + '/posts/thumbnails', root + '/posts/thumbnails',
+    ];
+    assert.deepEqual(uploaded.map(options => options.asset_folder), folders);
+    uploaded.forEach((options, index) => assert.ok(options.public_id?.startsWith(folders[index] + '/')));
   });
 
   await t.test('post thumbnail cleanup keeps committed images and removes failed uploads', async () => {

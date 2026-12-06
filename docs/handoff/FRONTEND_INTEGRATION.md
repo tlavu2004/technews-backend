@@ -77,9 +77,19 @@ Authenticated GET /api/notifications/stream uses the bearer token and sends noti
 ## Signed avatar upload (PR6)
 
 1. Send authenticated POST /api/users/avatar/upload-signature with { "contentType": "image/png", "sizeBytes": 12345 }. Supported types are JPEG, PNG and WebP, from 1 byte through 5 MiB.
-2. The response is { success, data: { publicId, expiresAt, uploadUrl, fields } }. POST multipart to uploadUrl with file and every field exactly as issued: timestamp, public_id, allowed_formats, overwrite, api_key and signature. Send no TechNews bearer token to Cloudinary. Use the returned Cloudinary version for confirmation.
+2. The response is { success, data: { publicId, expiresAt, uploadUrl, fields } }. POST multipart to uploadUrl with file and every field exactly as issued: timestamp, public_id, asset_folder, allowed_formats, overwrite, api_key and signature. Send no TechNews bearer token to Cloudinary. Use the returned Cloudinary version for confirmation.
 3. PUT /api/users/:id with the normal profile fields and avatarUpload: { publicId, version }. Omit profile.avatar on this path. TechNews checks the grant owner and expiry, looks up the uploaded image and validates the version, actual format and size. It saves the avatar and optional profile changes atomically, then returns the user with the persisted profile.avatar URL. Text-only edits omit both avatar fields.
 4. Signatures can be confirmed for 10 minutes in TechNews. Request a fresh signature after expiry. On a temporary verification failure, retry confirmation with the same publicId and version while valid. An upload owned by another user returns the same response as an expired session.
 5. Errors include 400 AVATAR_TYPE, AVATAR_SIZE, AVATAR_INPUT or AVATAR_ASSET_INVALID; 409 AVATAR_UPLOAD_EXPIRED or AVATAR_NOT_UPLOADED; 502 AVATAR_VERIFY_FAILED; and 503 AVATAR_UNAVAILABLE. Ordinary profile validation errors still use the existing API envelope.
 
 The old avatar endpoint remains available during rollout. Thumbnail and editor image contracts are unchanged. Cloudinary may accept the underlying signature beyond the 10-minute confirmation window. A background task cleans up unclaimed images after 65 minutes and schedules retries for failed deletions. An image replaced by a later signed avatar is also eligible for cleanup. The backend must run with the existing Cloudinary credential configuration. Frontend rollout requires actual browser upload and confirmation on the TechNews dev environment.
+
+### Cloudinary folder layout
+
+Set CLOUDINARY_MEDIA_ROOT to technews/dev on dev and technews/prod on production. Local development defaults to technews/dev; production requires an explicit value. The Cloudinary product environment uses dynamic folders. Each upload supplies both asset_folder for Media Library placement and a public ID under that folder.
+
+- Avatar (including legacy upload): technews/dev/users/{userId}/avatar/{uuid}
+- Post thumbnail: technews/dev/posts/thumbnails/{uuid}
+- Inline editor image: technews/dev/posts/inline/{uuid}
+
+New uploads use these locations. Existing stored URLs and upload routes are unchanged.
