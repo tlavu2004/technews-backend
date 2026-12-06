@@ -412,6 +412,50 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     }
   });
 
+  await t.test('emergency visibility preserves the revision and requires a reviewer reason', async () => {
+    const path = '/posts/' + postId;
+    const action = path + '/emergency-visibility';
+    const hide = { hidden: true, reason: 'Check publication rights' };
+    const live = (await request('GET', path, 200)).data;
+    const revised = await request('PUT', path, 200, { ...author, body: { title: 'Review while hidden' } });
+    const revisionId = revised.data.revisionId;
+    assert.ok(revisionId);
+    await request('PATCH', action, 401, { body: hide });
+    await request('PATCH', action, 403, { ...author, body: hide });
+    await request('PATCH', action, 400, { ...manager, body: { ...hide, reason: '  ' } });
+
+    const hidden = await request('PATCH', action, 200, { ...manager, body: hide });
+    assert.equal(hidden.data.isHidden, true);
+    assert.equal(hidden.data.revisionId, revisionId);
+    await request('PATCH', action, 409, { ...manager, body: hide });
+    await request('GET', path, 404);
+    await request('GET', path, 404, other);
+    await request('GET', path + '/comments', 404, other);
+    await request('POST', '/comments', 404, { ...other, body: { postId, content: 'Hidden comment' } });
+    await request('PATCH', path + '/view', 404);
+    await request('PATCH', path + '/upvote', 404, other);
+    await request('PATCH', path + '/bookmark', 404, author);
+    const publicSearch = await request('POST', '/posts/search', 200, { body: { search: live.title } });
+    assert.equal(publicSearch.data.some(post => post._id === postId), false);
+    const hiddenSearch = await request('POST', '/posts/search', 200, { ...manager, body: { reviewMode: true, hiddenOnly: true } });
+    assert.equal(hiddenSearch.data.find(post => post._id === postId).revisionId, revisionId);
+    assert.equal((await request('GET', path, 200, author)).data.title, live.title);
+
+    const approved = await request('POST', path + '/approve', 200, { ...manager, body: { revisionId } });
+    assert.equal(approved.data.isHidden, true);
+    await request('GET', path, 404);
+    await request('PATCH', action, 400, { ...admin, body: { hidden: false, reason: '' } });
+    await request('PATCH', action, 200, { ...admin, body: { hidden: false, reason: 'Publication rights confirmed' } });
+    assert.equal((await request('GET', path, 200)).data.title, 'Review while hidden');
+    assert.equal((await request('GET', path + '/comments', 200)).data.length, 1);
+
+    const { data: history } = await request('GET', path + '/moderation-history', 200, author);
+    assert.deepEqual(history.slice(-3).map(entry => entry.action), ['EMERGENCY_HIDDEN', 'APPROVED', 'EMERGENCY_RESTORED']);
+    assert.equal(history.at(-3).reason, hide.reason);
+    assert.equal(history.at(-1).actorId, admin.user._id);
+    assert.equal(history.at(-1).reason, 'Publication rights confirmed');
+  });
+
   await t.test('follow delivers one recipient notification and rolls back on write failure', async () => {
     const actor = await signup('follow-actor');
     const recipient = await signup('follow-recipient');

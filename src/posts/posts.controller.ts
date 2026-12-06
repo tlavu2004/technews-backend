@@ -212,6 +212,17 @@ export class PostsController {
     return sendResult(response, await this.service.rejectPost(params, body, user));
   }
 
+  @Patch(':id/emergency-visibility')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  async setEmergencyVisibility(
+    @Param() params: RouteParams,
+    @Body() body: InputBody = {},
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return sendResult(response, await this.service.setEmergencyVisibility(params, body, user));
+  }
+
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async updatePostStatus(

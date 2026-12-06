@@ -44,6 +44,7 @@ const postSchema = new mongoose.Schema({
   reviewRound: { type: Number, default: 1 },
   moderationHistory: { type: [moderationEntry], select: false },
   rejectionReason: { type: String },
+  isHidden: { type: Boolean, default: false },
   isDeleted: { type: Boolean, default: false },
   views: { type: Number, default: 0 }
 });
@@ -58,5 +59,11 @@ postSchema.set('toJSON', {
 });
 
 const Post = mongoose.model("Post", postSchema);
+
+export const publicPostFilter = {
+  status: 'APPROVED',
+  isDeleted: { $ne: true },
+  isHidden: { $ne: true },
+};
 
 export default Post;
