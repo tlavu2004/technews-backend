@@ -93,3 +93,11 @@ Set CLOUDINARY_MEDIA_ROOT to technews/dev on dev and technews/prod on production
 - Inline editor image: technews/local/posts/inline/{uuid}
 
 New uploads use these locations. Existing stored URLs and upload routes are unchanged.
+
+### Media library and retention
+
+- GET /api/users/avatar/library lists signed avatars for the current account. PATCH the same endpoint with action use, default, delete, restore, or purge. Every action except default takes id from the library response. Swap away from the current avatar before deleting it.
+- Deleting an avatar sets a recoverable deadline. Purge requests enter the worker queue immediately. An item remains in Trash while queued or being deleted and disappears from the list after Cloudinary confirms.
+- Admin-only GET and PATCH /api/users/media/settings expose retentionDays (1–365, default 30) and the change history. Existing deadlines are preserved when the setting changes.
+- New thumbnail and inline uploads enter a 24-hour pending window. Post saves reconcile the public and revision references in the same MongoDB transaction. Promotion and post deletion release references. The last released reference starts retention. Assets created before this change are not automatically imported into the new registry.
+- Maintain a running backend process to handle the five-minute cleanup cycle. The worker leases each due asset and retries unsuccessful provider deletes. A pending avatar grant expires for confirmation after 10 minutes and remains ineligible for cleanup until 65 minutes after issuance.

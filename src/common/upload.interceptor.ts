@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { reply, AuthenticatedRequest, UploadedImage } from './http.js';
+import Media from '../models/avatarUploadModel.js';
 import { avatarFolder, postImageFolder } from './media-paths.js';
 
 const allowedTypes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif']);
@@ -63,7 +64,17 @@ function createUpload(field: UploadField) {
         }
         settled = true;
         if (error || !result) return done(error ?? new Error('Cloudinary returned no image'));
-        done(null, { path: result.secure_url, filename: result.public_id, size: result.bytes });
+        const complete = () => done(null, { path: result.secure_url, filename: result.public_id, size: result.bytes });
+        if (field === 'upload') return complete();
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        void Media.create({
+          kind: field === 'thumbnail' ? 'thumbnail' : 'inline',
+          publicId: result.public_id, url: result.secure_url,
+          userId: request.user?._id, expiresAt, cleanupAt: expiresAt,
+        }).then(complete, error => {
+          void cloudinary.v2.uploader.destroy(result.public_id, { invalidate: true }).catch(() => {});
+          done(error);
+        });
       });
 
       pipeline(file.stream, stream, (error) => {
@@ -74,7 +85,7 @@ function createUpload(field: UploadField) {
     },
 
     _removeFile(_request, file, done) {
-      if (!file.filename) return done(null);
+      if (!file.filename || field !== 'upload') return done(null);
       void cloudinary.v2.uploader.destroy(file.filename, { invalidate: true }).then(
         (result) => {
           done(['ok', 'not found'].includes(result.result) ? null : new Error('Cloudinary image removal failed'));
