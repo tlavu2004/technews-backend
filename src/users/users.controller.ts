@@ -14,6 +14,34 @@ export class UsersController {
     @Inject(AvatarService) private readonly avatars: AvatarService,
   ) {}
 
+  @Get('avatar/library')
+  @UseGuards(JwtAuthGuard)
+  async listAvatars(@CurrentUser() user: AuthenticatedUser, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.avatars.list(user));
+  }
+
+  @Patch('avatar/library')
+  @UseGuards(JwtAuthGuard)
+  async changeAvatar(@CurrentUser() user: AuthenticatedUser, @Body() body: InputBody = {},
+    @Res({ passthrough: true }) response: Response) {
+    return sendResult(response, await this.avatars.change(user, body));
+  }
+
+  @Get('media/settings')
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  async mediaSettings(@Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.avatars.settings());
+  }
+
+  @Patch('media/settings')
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  async updateMediaSettings(@CurrentUser() user: AuthenticatedUser, @Body() body: InputBody = {},
+    @Res({ passthrough: true }) response: Response) {
+    return sendResult(response, await this.avatars.updateSettings(body, user));
+  }
+
   @Post('avatar/upload-signature')
   @UseGuards(JwtAuthGuard)
   async signAvatarUpload(

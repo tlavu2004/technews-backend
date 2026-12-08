@@ -5,6 +5,8 @@ import mongoose from 'mongoose';
 import { AuthenticatedUser, InputBody, reply } from '../common/http.js';
 import { avatarFolder } from '../common/media-paths.js';
 import AvatarUpload from '../models/avatarUploadModel.js';
+import MediaSettings from '../models/mediaSettingsModel.js';
+import { retentionDeadline } from '../common/media-lifecycle.js';
 import User from '../models/userModel.js';
 
 const maxBytes = 5 * 1024 * 1024;
@@ -99,7 +101,7 @@ export class AvatarService implements OnModuleInit, OnModuleDestroy {
     return mongoose.connection.transaction(async session => {
       const consumed = await AvatarUpload.updateOne(
         { ...key, expiresAt: { $gt: new Date() } },
-        { $set: { state: 'attached' } }, { session },
+        { $set: { state: 'attached', url: avatar } }, { session },
       );
       if (!consumed.modifiedCount) return this.expired();
       const current = await User.findById(user._id).select('+avatarPublicId').session(session);
@@ -113,14 +115,113 @@ export class AvatarService implements OnModuleInit, OnModuleDestroy {
       if (typeof body.profile?.bio === 'string') fields['profile.bio'] = body.profile.bio;
       const updated = await User.findByIdAndUpdate(user._id, { $set: fields }, { new: true, session });
       if (!updated) throw new Error('Avatar profile no longer exists');
-      if (current.avatarPublicId) {
-        await AvatarUpload.updateOne(
-          { publicId: current.avatarPublicId, userId: user._id, state: 'attached' },
-          { $set: { state: 'obsolete' } }, { session },
-        );
-      }
       return reply(200, { success: true, data: updated });
     });
+  }
+
+  async list(user: AuthenticatedUser) {
+    const items = await AvatarUpload.find({
+      userId: user._id, kind: { $nin: ['thumbnail', 'inline'] },
+      state: { $in: ['attached', 'obsolete', 'deleted', 'purging'] }, url: { $exists: true },
+    }).sort({ _id: -1 }).select('publicId url state purgeAfter');
+    const profile = await User.findById(user._id).select('+avatarPublicId profile.avatar');
+    return reply(200, {
+      success: true,
+      data: items.map(item => ({
+        id: item._id, url: item.url,
+        active: profile?.avatarPublicId === item.publicId || profile?.profile?.avatar === item.url,
+        state: item.state === 'obsolete' ? 'available' : item.state === 'attached' ? 'available' : item.state,
+        purgeAfter: item.purgeAfter,
+      })),
+    });
+  }
+
+  async change(user: AuthenticatedUser, body: InputBody) {
+    const { action, id } = body;
+    if (!['use', 'default', 'delete', 'restore', 'purge'].includes(action) ||
+        (action !== 'default' && !mongoose.isObjectIdOrHexString(id))) {
+      return reply(400, { success: false, message: 'Invalid avatar action' });
+    }
+    return mongoose.connection.transaction(async session => {
+      const profile = await User.findById(user._id).select('+avatarPublicId').session(session);
+      if (!profile) return reply(404, { success: false, message: 'Profile not found' });
+      if (action === 'default') {
+        const data = await User.findByIdAndUpdate(user._id, {
+          $set: { 'profile.avatar': '', updatedAt: new Date() }, $unset: { avatarPublicId: 1 },
+        }, { session, new: true });
+        return reply(200, { success: true, data });
+      }
+      const asset = await AvatarUpload.findOne({
+        _id: id, userId: user._id, kind: { $nin: ['thumbnail', 'inline'] }, url: { $exists: true },
+      }).session(session);
+      if (!asset) return reply(404, { success: false, message: 'Avatar not found' });
+      const now = new Date();
+      if (asset.state === 'purging' || asset.state === 'purged' ||
+          (asset.state === 'deleted' && asset.purgeAfter && asset.purgeAfter <= now && action !== 'purge')) {
+        return reply(409, { success: false, message: 'This avatar is no longer available' });
+      }
+      if (action === 'use' && ['attached', 'obsolete'].includes(asset.state)) {
+        asset.state = 'attached';
+        await asset.updateOne({ $set: { state: 'attached' }, $inc: { __v: 1 } }, { session });
+        const data = await User.findByIdAndUpdate(user._id, {
+          $set: { 'profile.avatar': asset.url, avatarPublicId: asset.publicId, updatedAt: now },
+        }, { session, new: true });
+        return reply(200, { success: true, data });
+      }
+      if (action === 'restore' && asset.state === 'deleted') {
+        asset.state = 'attached';
+        asset.deletedAt = undefined;
+        asset.purgeAfter = undefined;
+        await asset.save({ session });
+        return reply(200, { success: true, data: profile });
+      }
+      if ((action === 'delete' && ['attached', 'obsolete'].includes(asset.state)) ||
+          (action === 'purge' && ['attached', 'obsolete', 'deleted'].includes(asset.state))) {
+        if (profile.avatarPublicId === asset.publicId || profile.profile?.avatar === asset.url) {
+          return reply(409, { success: false, message: 'Choose another profile picture before deleting this one' });
+        }
+        if (action === 'purge' && asset.postIds.length) {
+          return reply(409, { success: false, message: 'This picture is still used in a post' });
+        }
+        asset.deletedAt ??= now;
+        asset.purgeAfter = action === 'purge' ? now : await retentionDeadline(now, session);
+        asset.state = 'deleted';
+        asset.cleanupAt = asset.purgeAfter;
+        await asset.save({ session });
+        return reply(200, { success: true, data: profile });
+      }
+      return reply(409, { success: false, message: 'This action is unavailable for the current avatar state' });
+    });
+  }
+
+  async settings() {
+    const settings = await MediaSettings.findById('media');
+    return reply(200, { success: true, data: {
+      retentionDays: settings?.retentionDays ?? 30, history: settings?.history ?? [],
+    } });
+  }
+
+  async updateSettings(body: InputBody, user: AuthenticatedUser) {
+    const days = body.retentionDays;
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      return reply(400, { success: false, message: 'Choose a whole number from 1 to 365 days' });
+    }
+    await MediaSettings.findOneAndUpdate({ _id: 'media' }, [{
+      $set: {
+        retentionDays: days,
+        history: {
+          $cond: [
+            { $eq: [{ $ifNull: ['$retentionDays', 30] }, days] },
+            { $ifNull: ['$history', []] },
+            { $concatArrays: [{ $ifNull: ['$history', []] }, [{
+              previousDays: { $ifNull: ['$retentionDays', 30] },
+              retentionDays: days, actorId: user._id, at: '$$NOW',
+            }]] },
+          ],
+        },
+      },
+    }], { upsert: true });
+    return this.settings();
   }
 
   private expired() {
@@ -128,18 +229,30 @@ export class AvatarService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async cleanupExpired() {
-    const candidates = await AvatarUpload.find({
-      state: { $in: ['pending', 'obsolete'] }, cleanupAt: { $lte: new Date() },
-    }).sort({ cleanupAt: 1 }).limit(25);
-    for (const asset of candidates) {
+    for (let index = 0; index < 25; index++) {
+      const now = new Date();
+      const leaseId = randomUUID();
+      const asset = await AvatarUpload.findOneAndUpdate({
+        state: { $in: ['pending', 'obsolete', 'deleted', 'purging'] },
+        cleanupAt: { $lte: now }, 'postIds.0': { $exists: false },
+      }, { $set: { state: 'purging', leaseId, cleanupAt: new Date(now.getTime() + 15 * 60 * 1000) } },
+      { new: true, sort: { cleanupAt: 1 } });
+      if (!asset) return;
       try {
-        if (await User.exists({ avatarPublicId: asset.publicId })) continue;
+        const current = await User.exists({ $or: [
+          { avatarPublicId: asset.publicId }, ...(asset.url ? [{ 'profile.avatar': asset.url }] : []),
+        ] });
+        if (current) {
+          await AvatarUpload.updateOne({ _id: asset._id, leaseId }, { $set: { state: 'attached' }, $unset: { leaseId: 1 } });
+          continue;
+        }
         const result = await cloudinary.v2.uploader.destroy(asset.publicId, { invalidate: true });
         if (!['ok', 'not found'].includes(result.result)) throw new Error('Provider did not delete image');
-        await AvatarUpload.deleteOne({ _id: asset._id, state: asset.state });
+        await AvatarUpload.updateOne({ _id: asset._id, leaseId }, {
+          $set: { state: 'purged', purgedAt: new Date() }, $unset: { leaseId: 1 },
+        });
       } catch {
-        await AvatarUpload.updateOne({ _id: asset._id, state: asset.state },
-          { $set: { cleanupAt: new Date(Date.now() + 15 * 60 * 1000) } });
+        this.logger.warn('Media cleanup will retry after the lease expires');
       }
     }
   }
