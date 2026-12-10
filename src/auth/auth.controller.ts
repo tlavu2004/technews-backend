@@ -8,7 +8,7 @@ import { AuthService } from './auth.service.js';
 export class AuthController {
   constructor(@Inject(AuthService) private readonly service: AuthService) {}
 
-  @Post('signup')
+  @Post('sign-up')
   async signup(
     @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
@@ -16,7 +16,7 @@ export class AuthController {
     return sendResult(response, await this.service.signup(body));
   }
 
-  @Post('signin')
+  @Post('sign-in')
   async signin(
     @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,

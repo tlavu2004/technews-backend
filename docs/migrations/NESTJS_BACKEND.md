@@ -38,7 +38,7 @@ Every path below uses the `/api/v1` prefix.
 
 | Module | HTTP methods and paths |
 | --- | --- |
-| Auth · 5 | `POST /auth/signup` · `POST /auth/signin` · `POST /auth/forgot-password` · `POST /auth/reset-password` · `GET /auth/check-token` |
+| Auth · 5 | `POST /auth/sign-up` · `POST /auth/sign-in` · `POST /auth/forgot-password` · `POST /auth/reset-password` · `GET /auth/check-token` |
 | Categories · 4 | `GET /categories` · `POST /categories` · `PUT /categories/:id` · `DELETE /categories/:id` |
 | Comments · 4 | `GET /comments` · `POST /comments` · `PUT /comments/:id` · `DELETE /comments/:id` |
 | Notifications · 2 | `POST /notifications` · `GET /notifications/:userId` |
