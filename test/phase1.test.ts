@@ -58,7 +58,8 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   });
   app = await createApp();
   await app.listen(0, '127.0.0.1');
-  const base = (await app.getUrl()) + '/api';
+  const host = await app.getUrl();
+  const base = host + '/api/v1';
 
   async function request(
     method: string, url: string, expectedStatus: number | number[],
@@ -91,7 +92,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
 
   async function signup(name: string) {
     const identity = { username: name, email: name + '@example.test', password: 'test-password' };
-    const result = await request('POST', '/auth/signup', 201, { body: identity });
+    const result = await request('POST', '/auth/sign-up', 201, { body: identity });
     assert.equal(result.success, true);
     assert.equal((jwt.verify(result.token, jwtSecret) as jwt.JwtPayload).id, result.user._id);
     assert.equal('passwordHash' in result.user, false);
@@ -105,10 +106,38 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   await User.updateOne({ _id: admin.user._id }, { role: 'ADMIN' });
   await User.updateOne({ _id: manager.user._id }, { role: 'MANAGER' });
 
+  await t.test('v1 serves public, protected and streaming routes and retires the old prefix', async () => {
+    await request('GET', '/categories', 200);
+    await request('GET', '/notifications/stream', 401);
+    const validation = await request('POST', '/users/avatar/upload-signature', 400, {
+      ...author, body: { contentType: 'image/gif', sizeBytes: 1 },
+    });
+    assert.equal(validation.code, 'AVATAR_TYPE');
+
+    const stream = await fetch(base + '/notifications/stream', {
+      headers: { Authorization: 'Bearer ' + author.token },
+      signal: AbortSignal.timeout(5000),
+    });
+    try {
+      assert.equal(stream.status, 200);
+      assert.match(stream.headers.get('content-type') ?? '', /^text\/event-stream/);
+    } finally {
+      await stream.body?.cancel();
+    }
+
+    for (const path of ['/categories', '/notifications/stream']) {
+      const legacy = await fetch(host + '/api' + path);
+      assert.equal(legacy.status, 404);
+      await legacy.body?.cancel();
+    }
+  });
+
   await t.test('signin, token response and guard errors', async () => {
-    await request('POST', '/auth/signin', 400);
-    await request('POST', '/auth/signin', 400, { body: { ...author.identity, password: 'wrong' } });
-    const signedIn = await request('POST', '/auth/signin', 200, { body: author.identity });
+    await request('POST', '/auth/signup', 404);
+    await request('POST', '/auth/signin', 404);
+    await request('POST', '/auth/sign-in', 400);
+    await request('POST', '/auth/sign-in', 400, { body: { ...author.identity, password: 'wrong' } });
+    const signedIn = await request('POST', '/auth/sign-in', 200, { body: author.identity });
     assert.equal(signedIn.user._id, author.user._id);
     assert.ok(signedIn.user.lastLogin);
     assert.equal('passwordHash' in signedIn.user, false);
@@ -136,8 +165,8 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     await request('POST', path, 200, { ...account, body: { currentPassword: account.identity.password, newPassword } });
     assert.equal((await request('GET', '/auth/check-token', 401, account)).isExpired, true);
     await request('GET', '/auth/check-token', 401, { token: legacy });
-    await request('POST', '/auth/signin', 400, { body: account.identity });
-    const signin = await request('POST', '/auth/signin', 200, { body: { ...account.identity, password: newPassword } });
+    await request('POST', '/auth/sign-in', 400, { body: account.identity });
+    const signin = await request('POST', '/auth/sign-in', 200, { body: { ...account.identity, password: newPassword } });
     const checked = await request('GET', '/auth/check-token', 200, signin);
     assert.equal('tokenVersion' in checked.user, false);
     assert.equal('passwordReset' in checked.user, false);
@@ -192,8 +221,8 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     assert.equal(afterReset.passwordReset, undefined);
     await reset(finalCode, newPassword, 400);
     await request('GET', '/auth/check-token', 401, account);
-    await request('POST', '/auth/signin', 400, { body: account.identity });
-    const signin = await request('POST', '/auth/signin', 200, {
+    await request('POST', '/auth/sign-in', 400, { body: account.identity });
+    const signin = await request('POST', '/auth/sign-in', 200, {
       body: { email, password: passwords[results.findIndex(result => result.success)] },
     });
     await request('GET', '/auth/check-token', 200, signin);

@@ -29,7 +29,7 @@ export async function createApp() {
       AppModule, new ExpressAdapter(), { abortOnError: false },
     );
     app.set('query parser', 'extended');
-    app.setGlobalPrefix('api');
+    app.setGlobalPrefix('api/v1');
     app.enableCors();
     return app;
   } catch (error) {

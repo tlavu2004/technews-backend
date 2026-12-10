@@ -20,7 +20,7 @@ npm run dev
 
 To run the compiled backend, use `npm run build` followed by `npm start`.
 
-The default API base URL is `http://localhost:3000/api`. Compose publishes MongoDB on loopback at `MONGODB_PORT` and runs `mongod` at `MONGODB_CONTAINER_PORT` inside the container. `MONGODB_CONTAINER_HOST` selects the health check host. Compose initializes the single-node replica set using `MONGODB_REPLICA_SET` and `MONGODB_REPLICA_ADVERTISED_HOST`. Changing the replica set name or advertised address on an existing volume requires updating the stored replica set configuration. Run `npm run db:down` to stop MongoDB while retaining the `mongo-data` volume.
+The default API base URL is `http://localhost:3000/api/v1`. Compose publishes MongoDB on loopback at `MONGODB_PORT` and runs `mongod` at `MONGODB_CONTAINER_PORT` inside the container. `MONGODB_CONTAINER_HOST` selects the health check host. Compose initializes the single-node replica set using `MONGODB_REPLICA_SET` and `MONGODB_REPLICA_ADVERTISED_HOST`. Changing the replica set name or advertised address on an existing volume requires updating the stored replica set configuration. Run `npm run db:down` to stop MongoDB while retaining the `mongo-data` volume.
 
 The API and migration CLI construct the local connection string from `MONGODB_HOST`, `MONGODB_PORT`, and `MONGODB_REPLICA_SET`, and select the database using `MONGODB_DATABASE`. If Moodly already uses `27017`, set `MONGODB_PORT=27018` in TechNews and leave `MONGODB_URI` empty. A full `MONGODB_URI` overrides the generated connection string. Older configurations can still use `MONGODB_DATABASE_NAME` and `MONGO_LOCAL_PORT`.
 
@@ -30,11 +30,15 @@ The migration CLI compiles the TypeScript files before running. It keeps the ori
 
 ## Endpoint inventory
 
-The migration preserved all 48 original HTTP methods and paths. The password lifecycle adds one endpoint. Every path below uses the `/api` prefix.
+All TechNews HTTP routes use `/api/v1`. Existing methods, payloads, status codes, and permissions carry over to v1. The previous `/api` routes return 404.
+
+Deploy the backend and frontend together and update all API clients to the new base URL. Add backward-compatible changes to v1. Introduce a new major URL version for breaking changes.
+
+Every path below uses the `/api/v1` prefix.
 
 | Module | HTTP methods and paths |
 | --- | --- |
-| Auth · 5 | `POST /auth/signup` · `POST /auth/signin` · `POST /auth/forgot-password` · `POST /auth/reset-password` · `GET /auth/check-token` |
+| Auth · 5 | `POST /auth/sign-up` · `POST /auth/sign-in` · `POST /auth/forgot-password` · `POST /auth/reset-password` · `GET /auth/check-token` |
 | Categories · 4 | `GET /categories` · `POST /categories` · `PUT /categories/:id` · `DELETE /categories/:id` |
 | Comments · 4 | `GET /comments` · `POST /comments` · `PUT /comments/:id` · `DELETE /comments/:id` |
 | Notifications · 2 | `POST /notifications` · `GET /notifications/:userId` |
@@ -55,9 +59,9 @@ The migration preserved all 48 original HTTP methods and paths. The password lif
 
 | Endpoint | JSON body | Result |
 | --- | --- | --- |
-| `POST /api/users/change-password` | `{ "currentPassword": "...", "newPassword": "..." }` | Requires a bearer token. Returns 200 with `success: true` after a successful password change, 400 for invalid input or an incorrect current password, and 401 for an invalid or revoked session. |
-| `POST /api/auth/forgot-password` | `{ "email": "user@example.com" }` | Returns the same 200 response for known and unknown email addresses. Eligible accounts receive a reset code by email. |
-| `POST /api/auth/reset-password` | `{ "email": "user@example.com", "code": "...", "newPassword": "..." }` | Returns 200 after a successful reset. Invalid, expired, exhausted, or reused codes return 400. |
+| `POST /api/v1/users/change-password` | `{ "currentPassword": "...", "newPassword": "..." }` | Requires a bearer token. Returns 200 with `success: true` after a successful password change, 400 for invalid input or an incorrect current password, and 401 for an invalid or revoked session. |
+| `POST /api/v1/auth/forgot-password` | `{ "email": "user@example.com" }` | Returns the same 200 response for known and unknown email addresses. Eligible accounts receive a reset code by email. |
+| `POST /api/v1/auth/reset-password` | `{ "email": "user@example.com", "code": "...", "newPassword": "..." }` | Returns 200 after a successful reset. Invalid, expired, exhausted, or reused codes return 400. |
 
 New passwords must be at least eight characters and no more than 72 UTF-8 bytes. Reset codes are stored as keyed hashes in MongoDB, expire after 10 minutes, allow five incorrect attempts, and can be used once. Requests within 60 seconds reuse the existing issuance window and send no additional email. Password updates invalidate earlier JWTs and clear pending reset codes. A revoked JWT returns 401 with `isExpired: true`. Sign in again after a password change or reset. Existing JWTs without a version remain valid for users who have not changed or reset their password.
 

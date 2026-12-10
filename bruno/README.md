@@ -1,10 +1,10 @@
 # Test the TechNews API with Bruno
 
-The regression collection covers 48 endpoints under `/api`. The `Suite` folder runs in order, from test account registration through cleanup using the available delete endpoints. Requests pass tokens and IDs through Bruno runtime variables.
+The regression collection covers 48 endpoints under `/api/v1`. The `Suite` folder runs in order, from test account registration through cleanup using the available delete endpoints. Requests pass tokens and IDs through Bruno runtime variables.
 
 ## Run the suite
 
-1. Start the backend with a seeded MongoDB replica set and Cloudinary configured. The `Local` environment uses `http://127.0.0.1:3000/api` by default. Update `baseUrl` if the backend uses a different port.
+1. Start the backend with a seeded MongoDB replica set and Cloudinary configured. The `Local` environment uses `http://127.0.0.1:3000/api/v1` by default. Update `baseUrl` if the backend uses a different port.
 2. Set the following variables in `bruno/.env` or in the Bruno process environment. Git ignores `bruno/.env`.
 
    | Variable | Seed account |
@@ -28,7 +28,7 @@ Run `Suite` against a backend that includes PR #5. A Manager creates, updates, a
 
 ## Review thumbnail cleanup (PR #6)
 
-Start a backend that includes PR #6 with a development Cloudinary account. In your local Bruno environment, set `thumbnailReviewToken` to the JWT of a development User and `thumbnailCategoryId` to an ID from `GET /api/categories`. Keep real tokens in local configuration.
+Start a backend that includes PR #6 with a development Cloudinary account. In your local Bruno environment, set `thumbnailReviewToken` to the JWT of a development User and `thumbnailCategoryId` to an ID from `GET /api/v1/categories`. Keep real tokens in local configuration.
 
 Open the `Thumbnail Cleanup` folder and send its five requests in order. Request 01 creates a temporary post with image A. After request 02, verify that image B is absent from the Cloudinary Media Library. Request 03 confirms that the post still uses image A. After request 04, confirm that image A was removed if this was its only reference and that image C loads. Request 05 reads image C’s URL back from the database.
 
