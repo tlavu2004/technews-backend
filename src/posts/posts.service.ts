@@ -6,6 +6,8 @@ import User from '../models/userModel.js';
 import Comment from "../models/commentModel.js";
 import mongoose from 'mongoose';
 import Tag from "../models/tagModel.js"; // Ensure Tag model is imported
+import Media from '../models/avatarUploadModel.js';
+import { syncPostImages } from '../common/media-lifecycle.js';
 import Category from '../models/categoryModel.js';
 
 const reviewerRoles = ['ADMIN', 'MANAGER'];
@@ -242,6 +244,7 @@ export class PostsService {
             status: 'PENDING',
         });
         await newPost.save({ session });
+        await syncPostImages(newPost._id, newPost, session);
 
         await session.commitTransaction();
         committed = true;
@@ -342,6 +345,7 @@ export class PostsService {
                     ...(!current.revision && { reviewRound: current.reviewRound + 1 }) },
             }, { new: true, runValidators: true, session }).select('+revision');
             if (!updated) throw new Error('Could not save revision');
+            await syncPostImages(updated._id, updated, session);
             await session.commitTransaction();
             committed = true;
             return reply(200, { success: true, data: this.workingCopy(updated, user) });
@@ -356,12 +360,13 @@ export class PostsService {
         const update = changedThumbnail && !file
             ? { $set: post, $unset: { thumbnailPublicId: 1 } }
             : { $set: post };
-        const updatedPost = await Post.findOneAndUpdate(filter, update, { new: true, runValidators: true }).session(session);
+        const updatedPost = await Post.findOneAndUpdate(filter, update, { new: true, runValidators: true }).select('+revision').session(session);
         if (!updatedPost) {
             await session.abortTransaction();
             return reply(404, { success: false, message: 'Post not found' });
         }
 
+        await syncPostImages(updatedPost._id, updatedPost, session);
         await session.commitTransaction();
         committed = true;
 
@@ -391,6 +396,7 @@ export class PostsService {
     if (!image?.filename) return;
 
     try {
+      if (await Media.exists({ publicId: image.filename })) return;
       const referenced = await Post.exists({
         $or: [{ thumbnailPublicId: image.filename }, { thumbnail: image.path },
           { 'revision.thumbnailPublicId': image.filename }, { 'revision.thumbnail': image.path }],
@@ -447,6 +453,7 @@ export class PostsService {
 
         // Xóa bài viết
         await Post.findByIdAndDelete(id).session(session);
+        await syncPostImages(new mongoose.Types.ObjectId(id), null, session);
 
         await session.commitTransaction();
 
@@ -510,6 +517,7 @@ export class PostsService {
 
             // Xóa bài viết
             await Post.findByIdAndDelete(id).session(session);
+            await syncPostImages(new mongoose.Types.ObjectId(id), null, session);
         }
 
         await session.commitTransaction();
@@ -832,11 +840,15 @@ export class PostsService {
     const action = selfApproval ? 'SELF_APPROVED' : status === 'PENDING' ? 'RETURNED_TO_REVIEW' : status;
     const update = this.moderationUpdate(status, action, user,
       status === 'REJECTED' || selfApproval ? reason : undefined, revision?._id);
-    const data = await Post.findOneAndUpdate({
+    const data = await mongoose.connection.transaction(async session => {
+      const moderated = await Post.findOneAndUpdate({
       ...active, status: current.status,
       updatedAt: current.$isDefault('updatedAt') ? { $exists: false } : current.updatedAt,
       ...(revision ? { 'revision._id': revision._id, 'revision.status': revision.status } : { revision: { $exists: false } }),
-    }, update, { new: true }).select('+revision');
+      }, update, { new: true, session }).select('+revision');
+      if (moderated && revision && status === 'APPROVED') await syncPostImages(moderated._id, moderated, session);
+      return moderated;
+    });
     if (!data) return reply(409, { success: false, message: 'The review copy changed. Refresh before reviewing.' });
     if (revision && status === 'APPROVED' && current.thumbnailPublicId && revision.thumbnailPublicId !== current.thumbnailPublicId) {
       await this.removeUnreferencedThumbnail({ path: current.thumbnail, filename: current.thumbnailPublicId });

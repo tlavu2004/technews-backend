@@ -28,6 +28,7 @@ const userSchema = new mongoose.Schema({
   upvotedPosts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Post' }],
   downvotedPosts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Post' }],
   profile: profileSchema,
+  avatarPublicId: { type: String, select: false, sparse: true, index: true },
   isBanned: { type: Boolean, default: false },
   followers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }]
@@ -38,6 +39,7 @@ userSchema.set('toJSON', {
     delete result.passwordHash;
     delete result.tokenVersion;
     delete result.passwordReset;
+    delete result.avatarPublicId;
     return result;
   },
 });

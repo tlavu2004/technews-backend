@@ -44,8 +44,9 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 ## Step 3 · Ship the signed avatar contract on dev
 
-- [ ] Implement signing and confirmation for authenticated avatar uploads. Publish endpoints, public upload fields, accepted types and size, expiration, and error codes. Return the persisted avatar URL on success and limit signing responses to public upload parameters. Keep thumbnail and editor image contracts as they are.
-- [ ] Verify direct Cloudinary dev uploads, ownership and asset confirmation, failure preserving the existing avatar, cleanup, and retry after expiry. Hand off the verified contract to the frontend.
+- [x] Implement signing and confirmation for authenticated avatar uploads. Publish endpoints, public upload fields, accepted types and size, expiration, and error codes. Return the persisted avatar URL on success and limit signing responses to public upload parameters. Keep thumbnail and editor image contracts as they are.
+- [x] Verify the signed upload contract against local NestJS and an isolated MongoDB database with real Cloudinary uploads. The HTTP smoke test covered type and size validation, upload rejection, missing-asset confirmation, grant ownership, profile-only edits, expiry, and a successful retry with a fresh grant. Running the worker cleanup pass for an expired test asset produced `purged` in MongoDB and Cloudinary returned 404 for the asset. [API contract](../handoff/FRONTEND_INTEGRATION.md#signed-avatar-upload-pr6)
+- [ ] Verify signed upload and confirmation from the browser against the deployed TechNews backend dev environment. Record the deployment and test results before marking this handoff complete.
 
 ## Step 4 · Deliver platform changes separately
 

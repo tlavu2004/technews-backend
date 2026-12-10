@@ -73,3 +73,31 @@ Authenticated GET /api/notifications/stream uses the bearer token and sends noti
 - While hidden, direct public access, search, bookmarks, public comment reads, new comments, views and votes exclude the post. The author and reviewers can still see it in their management views and read moderation history. Restore makes the approved version available at the same URL.
 - Hide and restore append EMERGENCY_HIDDEN or EMERGENCY_RESTORED with actor, time, review round and reason in the same write. A revision continues through its own review workflow. Approving a revision of a hidden post keeps the post hidden until a reviewer restores it.
 - The reviewer search supports reviewMode: true and hiddenOnly: true to find hidden posts regardless of the current working copy status.
+
+## Signed avatar upload (PR6)
+
+1. Send authenticated POST /api/users/avatar/upload-signature with { "contentType": "image/png", "sizeBytes": 12345 }. Supported types are JPEG, PNG and WebP, from 1 byte through 5 MiB.
+2. The response is { success, data: { publicId, expiresAt, uploadUrl, fields } }. POST multipart to uploadUrl with file and every field exactly as issued: timestamp, public_id, asset_folder, allowed_formats, overwrite, api_key and signature. Send no TechNews bearer token to Cloudinary. Use the returned Cloudinary version for confirmation.
+3. PUT /api/users/:id with the normal profile fields and avatarUpload: { publicId, version }. Omit profile.avatar on this path. TechNews checks the grant owner and expiry, looks up the uploaded image and validates the version, actual format and size. It saves the avatar and optional profile changes atomically, then returns the user with the persisted profile.avatar URL. Text-only edits omit both avatar fields.
+4. Signatures can be confirmed for 10 minutes in TechNews. Request a fresh signature after expiry. On a temporary verification failure, retry confirmation with the same publicId and version while valid. An upload owned by another user returns the same response as an expired session.
+5. Errors include 400 AVATAR_TYPE, AVATAR_SIZE, AVATAR_INPUT or AVATAR_ASSET_INVALID; 409 AVATAR_UPLOAD_EXPIRED or AVATAR_NOT_UPLOADED; 502 AVATAR_VERIFY_FAILED; and 503 AVATAR_UNAVAILABLE. Ordinary profile validation errors still use the existing API envelope.
+
+The old avatar endpoint remains available during rollout. Thumbnail and editor image contracts are unchanged. Cloudinary may accept the underlying signature beyond the 10-minute confirmation window. A background task cleans up unclaimed images after 65 minutes and schedules retries for failed deletions. An image replaced by a later signed avatar is also eligible for cleanup. The backend must run with the existing Cloudinary credential configuration. Frontend rollout requires actual browser upload and confirmation on the TechNews dev environment.
+
+### Cloudinary folder layout
+
+Set CLOUDINARY_MEDIA_ROOT to technews/dev on dev and technews/prod on production. Local development defaults to technews/local; production requires an explicit value. The Cloudinary product environment uses dynamic folders. Each upload supplies both asset_folder for Media Library placement and a public ID under that folder.
+
+- Avatar (including legacy upload): technews/local/users/{userId}/avatar/{uuid}
+- Post thumbnail: technews/local/posts/thumbnails/{uuid}
+- Inline editor image: technews/local/posts/inline/{uuid}
+
+New uploads use these locations. Existing stored URLs and upload routes are unchanged.
+
+### Media library and retention
+
+- GET /api/users/avatar/library lists signed avatars for the current account. PATCH the same endpoint with action use, default, delete, restore, or purge. Every action except default takes id from the library response. Swap away from the current avatar before deleting it.
+- Deleting an avatar sets a recoverable deadline. Purge requests enter the worker queue immediately. An item remains in Trash while queued or being deleted and disappears from the list after Cloudinary confirms.
+- Admin-only GET and PATCH /api/users/media/settings expose retentionDays (1–365, default 30) and the change history. Existing deadlines are preserved when the setting changes.
+- New thumbnail and inline uploads enter a 24-hour pending window. Post saves reconcile the public and revision references in the same MongoDB transaction. Promotion and post deletion release references. The last released reference starts retention. Assets created before this change are not automatically imported into the new registry.
+- Maintain a running backend process to handle the five-minute cleanup cycle. The worker leases each due asset and retries unsuccessful provider deletes. A pending avatar grant expires for confirmation after 10 minutes and remains ineligible for cleanup until 65 minutes after issuance.

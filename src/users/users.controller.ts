@@ -5,9 +5,53 @@ import { JwtAuthGuard, AdminOrManagerGuard, AdminGuard, UserSelfGuard } from '..
 import { CloudinaryImageInterceptor, imageUploadResult } from '../common/upload.interceptor.js';
 import { UsersService } from './users.service.js';
 
+import { AvatarService } from './avatar.service.js';
+
 @Controller('users')
 export class UsersController {
-  constructor(@Inject(UsersService) private readonly service: UsersService) {}
+  constructor(
+    @Inject(UsersService) private readonly service: UsersService,
+    @Inject(AvatarService) private readonly avatars: AvatarService,
+  ) {}
+
+  @Get('avatar/library')
+  @UseGuards(JwtAuthGuard)
+  async listAvatars(@CurrentUser() user: AuthenticatedUser, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.avatars.list(user));
+  }
+
+  @Patch('avatar/library')
+  @UseGuards(JwtAuthGuard)
+  async changeAvatar(@CurrentUser() user: AuthenticatedUser, @Body() body: InputBody = {},
+    @Res({ passthrough: true }) response: Response) {
+    return sendResult(response, await this.avatars.change(user, body));
+  }
+
+  @Get('media/settings')
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  async mediaSettings(@Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.avatars.settings());
+  }
+
+  @Patch('media/settings')
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  async updateMediaSettings(@CurrentUser() user: AuthenticatedUser, @Body() body: InputBody = {},
+    @Res({ passthrough: true }) response: Response) {
+    return sendResult(response, await this.avatars.updateSettings(body, user));
+  }
+
+  @Post('avatar/upload-signature')
+  @UseGuards(JwtAuthGuard)
+  async signAvatarUpload(
+    @Body() body: InputBody = {},
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.avatars.sign(body, user));
+  }
 
   @Get('statistics')
   @UseGuards(JwtAuthGuard, AdminGuard)
@@ -56,9 +100,13 @@ export class UsersController {
   @UseGuards(JwtAuthGuard, UserSelfGuard)
   async updateUser(
     @Param() params: RouteParams,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() body: InputBody = {},
     @Res({ passthrough: true }) response: Response,
   ) {
+    if (body.avatarUpload !== undefined) {
+      return sendResult(response, await this.avatars.saveProfile(user, body));
+    }
     return sendResult(response, await this.service.updateUser(params, body));
   }
 

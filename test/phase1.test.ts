@@ -9,6 +9,7 @@ import { createApp } from '../src/app.js';
 import { PasswordResetMailer } from '../src/auth/send-email.js';
 import User from '../src/models/userModel.js';
 import Post from '../src/models/postModel.js';
+import Media from '../src/models/avatarUploadModel.js';
 import Notification from '../src/models/notificationModel.js';
 
 test('Phase 1 HTTP contract against local MongoDB', async (t) => {
@@ -25,10 +26,8 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
 
   const uploaded: cloudinary.UploadApiOptions[] = [];
   const destroyed: string[] = [];
-  let failDestroy = false;
   t.mock.method(cloudinary.v2.uploader, 'destroy', async (publicId: string) => {
     destroyed.push(publicId);
-    if (failDestroy) throw new Error('Test Cloudinary cleanup failure');
     return { result: 'ok' };
   });
   t.mock.method(cloudinary.v2.uploader, 'upload_stream', (
@@ -238,17 +237,27 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     assert.equal(updated.data.thumbnailPublicId, undefined);
     const committedUpload = uploaded.at(2);
     assert.ok(committedUpload);
-    assert.deepEqual(destroyed, [committedUpload.public_id]);
-    assert.ok(uploaded.every((options) => options.folder === 'TechNew/Blog'));
+    const previous = await Media.findOne({ publicId: committedUpload.public_id });
+    assert.equal(previous?.state, 'deleted');
+    assert.ok(previous?.deletedAt && previous?.purgeAfter);
+    assert.equal(previous.purgeAfter.getTime() - previous.deletedAt.getTime(), 30 * 86_400_000);
+    assert.deepEqual(destroyed, []);
+    const root = process.env.CLOUDINARY_MEDIA_ROOT?.trim() || 'technews/local';
+    const folders = [
+      root + '/posts/inline', root + '/users/' + author.user._id + '/avatar',
+      root + '/posts/thumbnails', root + '/posts/thumbnails',
+    ];
+    assert.deepEqual(uploaded.map(options => options.asset_folder), folders);
+    uploaded.forEach((options, index) => assert.ok(options.public_id?.startsWith(folders[index] + '/')));
   });
 
-  await t.test('post thumbnail cleanup keeps committed images and removes failed uploads', async () => {
+  await t.test('post thumbnail lifecycle retains replaced images and tracks abandoned uploads', async () => {
     const invalidCreate = image('thumbnail');
     invalidCreate.append('title', 'Incomplete');
     await request('POST', '/posts', 400, { ...author, body: invalidCreate });
     const failedCreateUpload = uploaded.at(-1);
     assert.ok(failedCreateUpload);
-    assert.equal(destroyed.at(-1), failedCreateUpload.public_id);
+    assert.equal((await Media.findOne({ publicId: failedCreateUpload.public_id }))?.state, 'pending');
 
     const before = (await request('GET', '/posts/' + postId, 200, author)).data.thumbnail;
     const invalidUpdate = image('thumbnail');
@@ -256,21 +265,17 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     await request('PUT', '/posts/' + postId, 500, { ...author, body: invalidUpdate });
     const failedUpdateUpload = uploaded.at(-1);
     assert.ok(failedUpdateUpload);
-    assert.equal(destroyed.at(-1), failedUpdateUpload.public_id);
+    assert.equal((await Media.findOne({ publicId: failedUpdateUpload.public_id }))?.state, 'pending');
     assert.equal((await request('GET', '/posts/' + postId, 200, author)).data.thumbnail, before);
 
     const previousUpload = uploaded.at(3);
     assert.ok(previousUpload);
     const previousPublicId = previousUpload.public_id;
-    failDestroy = true;
-    try {
-      const replacement = await request('PUT', '/posts/' + postId, 200, { ...author, body: image('thumbnail') });
-      assert.equal(destroyed.at(-1), previousPublicId);
-      assert.equal(replacement.data.thumbnail, 'https://example.test/' + uploaded.length + '.png');
-      assert.equal((await request('GET', '/posts/' + postId, 200, author)).data.thumbnail, replacement.data.thumbnail);
-    } finally {
-      failDestroy = false;
-    }
+    const replacement = await request('PUT', '/posts/' + postId, 200, { ...author, body: image('thumbnail') });
+    assert.equal((await Media.findOne({ publicId: previousPublicId }))?.state, 'deleted');
+    assert.deepEqual(destroyed, []);
+    assert.equal(replacement.data.thumbnail, 'https://example.test/' + uploaded.length + '.png');
+    assert.equal((await request('GET', '/posts/' + postId, 200, author)).data.thumbnail, replacement.data.thumbnail);
   });
 
   await t.test('post visibility, moderation, and ownership', async () => {
