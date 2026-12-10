@@ -58,7 +58,8 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   });
   app = await createApp();
   await app.listen(0, '127.0.0.1');
-  const base = (await app.getUrl()) + '/api';
+  const host = await app.getUrl();
+  const base = host + '/api/v1';
 
   async function request(
     method: string, url: string, expectedStatus: number | number[],
@@ -104,6 +105,32 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   const admin = await signup('admin');
   await User.updateOne({ _id: admin.user._id }, { role: 'ADMIN' });
   await User.updateOne({ _id: manager.user._id }, { role: 'MANAGER' });
+
+  await t.test('v1 serves public, protected and streaming routes and retires the old prefix', async () => {
+    await request('GET', '/categories', 200);
+    await request('GET', '/notifications/stream', 401);
+    const validation = await request('POST', '/users/avatar/upload-signature', 400, {
+      ...author, body: { contentType: 'image/gif', sizeBytes: 1 },
+    });
+    assert.equal(validation.code, 'AVATAR_TYPE');
+
+    const stream = await fetch(base + '/notifications/stream', {
+      headers: { Authorization: 'Bearer ' + author.token },
+      signal: AbortSignal.timeout(5000),
+    });
+    try {
+      assert.equal(stream.status, 200);
+      assert.match(stream.headers.get('content-type') ?? '', /^text\/event-stream/);
+    } finally {
+      await stream.body?.cancel();
+    }
+
+    for (const path of ['/categories', '/notifications/stream']) {
+      const legacy = await fetch(host + '/api' + path);
+      assert.equal(legacy.status, 404);
+      await legacy.body?.cancel();
+    }
+  });
 
   await t.test('signin, token response and guard errors', async () => {
     await request('POST', '/auth/signin', 400);
