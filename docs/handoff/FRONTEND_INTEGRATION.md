@@ -1,26 +1,26 @@
-# Frontend integration handoff
+# Frontend integration handoff 2
 
-The backend baseline is `b6dca0e` on `main`, which includes the NestJS migration, access control, thumbnail cleanup, password lifecycle, and runtime dependency updates.
+Handoff 2 covers the `/api/v1` API, post revisions and emergency visibility, recipient notifications with SSE, signed avatar upload, and the NestJS feature layout under `src/modules/`. The historical verification below remains tied to the builds originally tested.
 
 ## Local setup
 
 Start Docker and run `npm ci`, `npm run db:up`, and `npm run dev` in the backend repository. Configure `.env` using the migration guide. Use a seeded development database when testing multiple roles and configured development accounts for Cloudinary and Gmail.
 
-Set `VITE_API_BASE_URL=http://localhost:3000/api/v1` in the frontend environment when using the default backend port. Use the same prefix for public and protected routes. See the [backend setup and endpoint inventory](../migrations/NESTJS_BACKEND.md).
+Start the frontend with `npm ci` and `npm run dev`. The default API base is `http://localhost:3000/api/v1`. Use the frontend `.env.example` for an explicit override if needed. See the [backend setup and endpoint inventory](../migrations/NESTJS_BACKEND.md).
 
 ## Integration checklist
 
 | Area | Frontend work | Acceptance check |
 | --- | --- | --- |
 | Session handling | Send `Authorization: Bearer <token>` on protected requests and on optional-auth requests that need access to drafts or personal data. On a protected 401 with `isExpired: true`, clear the saved token and user and prompt for sign-in. | Confirm that signed-out users can browse approved posts and that a revoked token no longer works after a password update. |
-| Edit Profile | Replace the legacy `POST /api/v1/users/reset-password` call with `POST /api/v1/users/change-password`. Send the bearer token and JSON with `currentPassword` and `newPassword`. | A wrong current password returns 400. A successful change returns 200 and requires signing in with the new password. |
+| Edit Profile | Use `POST /api/v1/users/change-password` for an authenticated password change. Send the bearer token and JSON with `currentPassword` and `newPassword`. | A wrong current password returns 400. A successful change returns 200 and requires signing in with the new password. |
 | Forgot Password | Use `POST /api/v1/auth/forgot-password` with `email`, then `POST /api/v1/auth/reset-password` with `email`, `code`, and `newPassword`. Show the generic request success message. Codes expire in 10 minutes, allow five wrong attempts, and have a 60-second resend cooldown. New passwords must contain at least eight characters and at most 72 UTF-8 bytes. | Verify delivery to a controlled mailbox, reset with the code, and sign in again. Invalid, expired, exhausted, and reused codes return 400. |
 | Post search and detail | Attach the bearer token in the search hook for My Posts, bookmarks, and moderation. Send it on detail and comment-list requests when opening an unpublished post. Bookmark search uses the signed-in user's ID. | Guests see only approved posts. The author can open their own pending or rejected post. Other Users receive 404 for those posts. |
 | Moderation and administration | Use Manager or Administrator sessions for the pending queue, metrics, moderation, and category/tag writes. Send a non-empty `reason` with rejection, including when using `PATCH /api/v1/posts/:id/status`. Account management and aggregate user statistics require Administrator. | Verify pending search, approval, and rejection with a reason. Verify that a Manager cannot manage accounts and a User cannot access moderation endpoints. |
 | Comments and notifications | Show edit to the comment author and delete to the author or a moderator. Read notifications using the signed-in recipient's ID. Comments generate notifications on the server. | Use two accounts to create a comment on an approved post. Check the post count and recipient notification, then delete the comment and verify both update. Cross-recipient reads return 403. Inaccessible comment changes return 404. |
-| Post and avatar images | Send multipart `thumbnail` on post create and when replacing the thumbnail. Preserve the old thumbnail when the user makes a text-only edit. Existing standalone image endpoints accept `image` at `/api/v1/posts/uploads` and `upload` at `/api/v1/users/upload`. Both return `{ success, url }`. Continue saving the avatar URL through the user's profile update. | Create and edit a post, keep and replace its thumbnail, and update an avatar using Cloudinary dev. Verify that failed writes preserve the previous thumbnail. |
+| Post and avatar images | Send multipart `thumbnail` on post create and when replacing the thumbnail. Preserve the old thumbnail when the user makes a text-only edit. The editor uploads inline images as `image` to `/api/v1/posts/uploads`, which returns `{ success, url }`. Edit Profile uses the signed avatar contract below. | Create and edit a post, keep and replace its thumbnail, and update an avatar using Cloudinary dev. Verify that failed writes preserve the previous thumbnail. |
 
-Frontend integration entry points include `EditProfile.tsx`, `useFetchPosts.ts`, `Post.tsx`, and the moderation status API client. The current profile password change route is `POST /api/v1/users/change-password`.
+Frontend entry points include [EditProfile.tsx](https://github.com/tlavu2004/technews-frontend/blob/main/src/components/pages/EditProfile.tsx), [useFetchPosts.ts](https://github.com/tlavu2004/technews-frontend/blob/main/src/components/hook/useFetchPosts.ts), [Post.tsx](https://github.com/tlavu2004/technews-frontend/blob/main/src/components/pages/Post.tsx) and the [post API client](https://github.com/tlavu2004/technews-frontend/blob/main/src/components/api/post.ts).
 
 ### Notification badge
 
@@ -34,7 +34,7 @@ An authenticated `POST /api/v1/users/:id/follow` still toggles the relationship 
 
 The local HTTP integration suite passed all 9 tests against Docker MongoDB, including a forced notification-write failure. Paired frontend Edge E2E verified follow, unfollow, and the recipient badge after refresh using two regular accounts.
 
-## Backend verification
+## Historical backend verification
 
 | Check | Result |
 | --- | --- |
@@ -44,7 +44,15 @@ The local HTTP integration suite passed all 9 tests against Docker MongoDB, incl
 | Cloudinary development upload | PR #6 verified thumbnail replacement and failed-write cleanup. PR #9 reverified all three multipart fields and cleanup after the SDK upgrade. |
 | Gmail reset | PR #8 verified mailbox delivery, password reset, old JWT revocation, and sign-in with the new password. PR #9 reverified SMTP authentication after the mailer upgrade. |
 
-The checklist above defines frontend acceptance for the integration phase. Keep signed direct upload, API versioning, and Neo4j in separate changes with their own contracts and tests.
+## Handoff 2 verification
+
+| Scope | Evidence |
+| --- | --- |
+| Notifications and moderation | Local HTTP and browser evidence for follow, unread counts, SSE, resubmission, published revisions and emergency visibility is indexed in the [backend checklist](../checklists/BACKEND_CHECKLIST.md) and the [frontend checklist](https://github.com/tlavu2004/technews-frontend/blob/main/docs/checklists/FRONTEND_CHECKLIST.md). |
+| API v1 and NestJS layout | Backend build and 11/11 HTTP regression tests passed on local MongoDB. The paired frontend API client smoke covered sign-in, roles, post revision visibility, follow, SSE and mark-as-read. Article uploads used a mocked provider, and avatar confirmation used real Cloudinary. [API v1](https://github.com/tlavu2004/technews-backend/pull/19) · [NestJS layout](https://github.com/tlavu2004/technews-backend/pull/20) · [FE smoke](https://github.com/tlavu2004/technews-frontend/pull/15) |
+| Avatar recovery | Local HTTP checks with real Cloudinary verified rejected uploads, failed confirmation, preserved avatar, and success with a fresh grant after expiry. Local browser review covered avatar replacement and profile-only edits. End-to-end browser verification of failure and retry on deployed TechNews dev remains open. |
+
+Neo4j is deferred beyond this handoff.
 
 ## Live notification badge
 
@@ -82,7 +90,7 @@ Authenticated GET /api/v1/notifications/stream uses the bearer token and sends n
 4. Signatures can be confirmed for 10 minutes in TechNews. Request a fresh signature after expiry. On a temporary verification failure, retry confirmation with the same publicId and version while valid. An upload owned by another user returns the same response as an expired session.
 5. Errors include 400 AVATAR_TYPE, AVATAR_SIZE, AVATAR_INPUT or AVATAR_ASSET_INVALID; 409 AVATAR_UPLOAD_EXPIRED or AVATAR_NOT_UPLOADED; 502 AVATAR_VERIFY_FAILED; and 503 AVATAR_UNAVAILABLE. Ordinary profile validation errors still use the existing API envelope.
 
-The old avatar endpoint remains available during rollout. Thumbnail and editor image contracts are unchanged. Cloudinary may accept the underlying signature beyond the 10-minute confirmation window. A background task cleans up unclaimed images after 65 minutes and schedules retries for failed deletions. An image replaced by a later signed avatar is also eligible for cleanup. The backend must run with the existing Cloudinary credential configuration. Frontend rollout requires actual browser upload and confirmation on the TechNews dev environment.
+The old avatar endpoint remains available during rollout. Thumbnail and editor image contracts are unchanged. Cloudinary may accept the underlying signature beyond the 10-minute confirmation window. A background task cleans up unclaimed images after 65 minutes and schedules retries for failed deletions. A replaced avatar remains available in the library. Moving it to Trash applies the retention policy, and permanent deletion queues it for the worker. The backend must run with the existing Cloudinary credential configuration. Deployed TechNews dev browser acceptance is tracked separately from the local results above.
 
 ### Cloudinary folder layout
 

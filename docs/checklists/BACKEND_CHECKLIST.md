@@ -10,8 +10,8 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 ## Step 1 · Update docs and prepare frontend handoff 2
 
-- [ ] Reconcile the initial handoff with the completed frontend integration, including TypeScript file references and the current password, moderation, and multipart contracts.
-- [ ] For each new feature, publish endpoints, payloads, permissions, error codes, and dev verification before frontend integration. Include the resulting states, role permissions, endpoint examples, and test results in the PR that changes the behavior. Publish handoff 2 with the agreed scope and cross-repo test evidence.
+- [x] Reconcile local setup, current password, moderation and media contracts, and source links with the delivered frontend. [Frontend handoff 2](../handoff/FRONTEND_INTEGRATION.md)
+- [x] Publish the handoff 2 contract and index the local verification evidence for both repos. Deployed dev browser acceptance remains tracked under Step 3.
 
 ## Step 2A · Fix follow notification delivery and support the unread bell
 
@@ -52,4 +52,4 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 - [x] Move TechNews routes to `/api/v1`, retire the legacy `/api` prefix, and document the compatibility policy and coordinated cutover. Local build and all 11 HTTP regression tests passed, including v1 public reads, authentication, SSE, avatar request validation, and legacy 404 responses. The paired frontend API client smoke test also passed against local NestJS and MongoDB. [Migration guide](../migrations/NESTJS_BACKEND.md#endpoint-inventory) · [PR #19](https://github.com/tlavu2004/technews-backend/pull/19)
 - [x] Organize NestJS features under `src/modules/`. Keep each `*.module.ts` at the feature root and group its other files in role-specific directories, including `controllers/`, `services/`, and `models/`. Shared image handling lives in `src/modules/media/`; HTTP helpers and guards remain in `src/common/`. The refactor preserves the `/api/v1` contract, schemas, and migration tooling. Backend build and all 11 local MongoDB HTTP regression tests passed.
-- [ ] Define a graph use case and qualify Neo4j in a separate change with its own data model, contract, and tests.
+- [ ] Deferred beyond handoff 2. Define a graph use case and qualify Neo4j in a separate change with its own data model, contract, and tests.
