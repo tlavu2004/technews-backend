@@ -1,6 +1,6 @@
 # TechNews database design
 
-TechNews uses MongoDB to store users, posts, comments, categories, tags, and notifications. This page records the original database design and implementation notes. For the active field definitions and indexes, see the [Mongoose models](../../src/models) and [migration files](../../migrations).
+TechNews uses MongoDB to store users, posts, comments, categories, tags, and notifications. This page records the original database design and implementation notes. For the active field definitions and indexes, see the [feature modules and their Mongoose models](../../src/modules) and [migration files](../../migrations).
 
 ## Collections
 
