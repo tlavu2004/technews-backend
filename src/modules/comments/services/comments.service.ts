@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
 import { Injectable } from '@nestjs/common';
-import { reply, InputBody, AuthenticatedUser, RouteParams } from '../../common/http.js';
-import Comment from "./comment.model.js";
-import Post, { publicPostFilter } from "../posts/post.model.js";
-import { notifyRecipient } from '../notifications/notification-events.js';
-import Notification from "../notifications/notification.model.js";
+import { reply, InputBody, AuthenticatedUser, RouteParams } from '../../../common/http.js';
+import Comment from "../models/comment.model.js";
+import Post, { publicPostFilter } from "../../posts/models/post.model.js";
+import { notifyRecipient } from '../../notifications/events/notification-events.js';
+import Notification from "../../notifications/models/notification.model.js";
 
 @Injectable()
 export class CommentsService {

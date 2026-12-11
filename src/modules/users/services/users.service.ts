@@ -1,14 +1,14 @@
 import bcrypt from 'bcrypt';
-import { isValidNewPassword, newPasswordMessage } from '../auth/password-policy.js';
+import { isValidNewPassword, newPasswordMessage } from '../../auth/policies/password-policy.js';
 import mongoose from 'mongoose';
 import { Injectable } from '@nestjs/common';
-import { reply, QueryParams, RouteParams, InputBody, AuthenticatedUser } from '../../common/http.js';
-import User from "./user.model.js";
-import Post from "../posts/post.model.js";
-import Category from "../categories/category.model.js";
-import Tag from "../tags/tag.model.js";
-import { notifyRecipient } from '../notifications/notification-events.js';
-import Notification from "../notifications/notification.model.js";
+import { reply, QueryParams, RouteParams, InputBody, AuthenticatedUser } from '../../../common/http.js';
+import User from "../models/user.model.js";
+import Post from "../../posts/models/post.model.js";
+import Category from "../../categories/models/category.model.js";
+import Tag from "../../tags/models/tag.model.js";
+import { notifyRecipient } from '../../notifications/events/notification-events.js';
+import Notification from "../../notifications/models/notification.model.js";
 
 @Injectable()
 export class UsersService {

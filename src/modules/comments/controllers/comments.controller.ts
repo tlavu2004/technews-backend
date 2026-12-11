@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { sendResult, InputBody, RouteParams, CurrentUser, AuthenticatedUser } from '../../common/http.js';
-import { JwtAuthGuard } from '../../common/auth.guards.js';
-import { CommentsService } from './comments.service.js';
+import { sendResult, InputBody, RouteParams, CurrentUser, AuthenticatedUser } from '../../../common/http.js';
+import { JwtAuthGuard } from '../../../common/auth.guards.js';
+import { CommentsService } from '../services/comments.service.js';
 
 @Controller('comments')
 export class CommentsController {

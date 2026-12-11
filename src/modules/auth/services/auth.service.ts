@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { reply, InputBody, AuthenticatedUser } from '../../common/http.js';
-import User from "../users/user.model.js";
+import { reply, InputBody, AuthenticatedUser } from '../../../common/http.js';
+import User from "../../users/models/user.model.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { PasswordResetMailer } from "./send-email.js";
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { isValidNewPassword, newPasswordMessage } from './password-policy.js';
+import { isValidNewPassword, newPasswordMessage } from '../policies/password-policy.js';
 
 const codeLifetimeMs = 10 * 60 * 1000;
 const resendIntervalMs = 60 * 1000;

@@ -1,11 +1,11 @@
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import type { Response } from 'express';
-import { sendResult, InputBody, RouteParams, QueryParams, CurrentUser, AuthenticatedUser, UploadedImage } from '../../common/http.js';
-import { JwtAuthGuard, AdminOrManagerGuard, AdminGuard, UserSelfGuard } from '../../common/auth.guards.js';
-import { CloudinaryImageInterceptor, imageUploadResult } from '../media/upload.interceptor.js';
-import { UsersService } from './users.service.js';
+import { sendResult, InputBody, RouteParams, QueryParams, CurrentUser, AuthenticatedUser, UploadedImage } from '../../../common/http.js';
+import { JwtAuthGuard, AdminOrManagerGuard, AdminGuard, UserSelfGuard } from '../../../common/auth.guards.js';
+import { CloudinaryImageInterceptor, imageUploadResult } from '../../media/interceptors/upload.interceptor.js';
+import { UsersService } from '../services/users.service.js';
 
-import { AvatarService } from './avatar.service.js';
+import { AvatarService } from '../services/avatar.service.js';
 
 @Controller('users')
 export class UsersController {

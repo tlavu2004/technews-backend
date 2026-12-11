@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { CommentsController } from './comments.controller.js';
-import { CommentsService } from './comments.service.js';
+import { CommentsController } from './controllers/comments.controller.js';
+import { CommentsService } from './services/comments.service.js';
 
 @Module({
   controllers: [CommentsController],

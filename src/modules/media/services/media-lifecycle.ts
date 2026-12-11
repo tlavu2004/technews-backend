@@ -1,6 +1,6 @@
 import type { ClientSession, Types } from 'mongoose';
-import MediaSettings from './media-settings.model.js';
-import Media from './avatar-upload.model.js';
+import MediaSettings from '../models/media-settings.model.js';
+import Media from '../models/avatar-upload.model.js';
 
 export async function retentionDeadline(now: Date, session?: ClientSession) {
   const query = MediaSettings.findById('media').select('retentionDays');

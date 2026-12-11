@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { sendResult, InputBody, RouteParams } from '../../common/http.js';
-import { AdminOrManagerGuard, JwtAuthGuard } from '../../common/auth.guards.js';
-import { CategoriesService } from './categories.service.js';
+import { sendResult, InputBody, RouteParams } from '../../../common/http.js';
+import { AdminOrManagerGuard, JwtAuthGuard } from '../../../common/auth.guards.js';
+import { CategoriesService } from '../services/categories.service.js';
 
 @Controller('categories')
 export class CategoriesController {
