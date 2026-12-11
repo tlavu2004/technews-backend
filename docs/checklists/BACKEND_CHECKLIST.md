@@ -54,3 +54,36 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 - [x] Move TechNews routes to `/api/v1`, retire the legacy `/api` prefix, and document the compatibility policy and coordinated cutover. Local build and all 11 HTTP regression tests passed, including v1 public reads, authentication, SSE, avatar request validation, and legacy 404 responses. The paired frontend API client smoke test also passed against local NestJS and MongoDB. [Migration guide](../migrations/NESTJS_BACKEND.md#endpoint-inventory) · [PR #19](https://github.com/tlavu2004/technews-backend/pull/19)
 - [x] Organize NestJS features under `src/modules/`. Keep each `*.module.ts` at the feature root and group its other files in role-specific directories, including `controllers/`, `services/`, and `models/`. Shared image handling lives in `src/modules/media/`; HTTP helpers and guards remain in `src/common/`. The refactor preserves the `/api/v1` contract, schemas, and migration tooling. Backend build and all 11 local MongoDB HTTP regression tests passed.
 - [ ] Deferred beyond handoff 2. Define a graph use case and qualify Neo4j in a separate change with its own data model, contract, and tests.
+
+## Step 5 · Backlog sau MVP
+
+Mốc bàn giao local là BE #21 và FE #16. Nghiệm thu signed avatar trên dev đã triển khai vẫn theo Step 3.
+
+### Cặp PR đề xuất đầu tiên · News Feed
+
+- [ ] `feat/news-feed-infinite-scroll` · Công bố hợp đồng cursor bổ sung cho `POST /api/v1/posts/search` ở chế độ feed công khai. Kết quả chỉ có bài đọc được công khai, dùng `createdAt` và `_id` làm thứ tự ổn định, giữ bộ lọc qua các trang. Chốt định dạng cursor, `nextCursor`, giới hạn, lỗi 400 và cách xử lý cursor khác bộ lọc. Giữ tương thích cho các caller dùng `page`/`size`.
+- [ ] Kiểm tra HTTP với thời điểm tạo trùng nhau, bài mới được chèn giữa hai lần tải, bài bị ẩn, thay đổi bộ lọc, cursor lỗi, trang cuối và caller phân trang cũ. Công bố hợp đồng trước khi FE tích hợp. [Checklist FE](https://github.com/tlavu2004/technews-frontend/blob/main/docs/checklists/FRONTEND_CHECKLIST.md)
+- [ ] Chốt trước khi code. Đề xuất tải tự động cho feed mới nhất theo `createdAt desc`, tiếp tục dùng phân trang hiện tại cho chế độ theo lượt xem. Bài mới xuất hiện khi làm mới feed.
+
+### Sau cặp PR đầu tiên
+
+- [ ] Review Posts, nếu cần đổi hợp đồng. Xác nhận phạm vi Manager/Admin, bản gốc đang chờ duyệt và revision đang chờ duyệt. Kiểm tra quyền, lý do từ chối, ngoại lệ tự duyệt, 409 khi revision cũ và nội dung công khai trong mỗi trạng thái.
+- [ ] Bình luận. Kiểm tra đọc, tạo, sửa và xóa theo vai trò và trạng thái bài. Luồng tạo hiện kiểm tra bài công khai và ghi số đếm, bình luận, thông báo trong transaction. Luồng sửa/xóa lọc theo quyền trên bình luận. Chốt quyền sửa/xóa khi bài bị ẩn, ghi lỗi tái hiện nếu có và kiểm tra đồng bộ số đếm, inbox, badge.
+- [ ] Thông báo kiểm duyệt. Chốt người nhận, lý do được hiển thị và đích đến cho duyệt, từ chối và ẩn trước khi thêm sự kiện. Kiểm tra từng chuyển trạng thái và quyền xem đích đến.
+- [ ] Xóa thông báo. Inbox hiện đọc theo người nhận, có API đánh dấu đã đọc và đếm chưa đọc. Chốt xóa từng mục, hàng loạt hoặc retention, khi nào xóa cứng và tác động lên badge. Kiểm tra cách ly người nhận và số chưa đọc.
+- [ ] Danh sách dài. Đo kích thước moderation history, avatar library và lịch sử Media settings trước khi chốt endpoint nào cần phân trang. Kiểm tra qua nhiều trang và sau thao tác thay đổi dữ liệu.
+- [ ] GraphQL và DataLoader. Đo số query MongoDB trên hai luồng News Feed và chi tiết bài + bình luận trước khi thiết kế chuyển đổi. REST hiện dùng Mongoose populate. Xác minh vị trí N+1 bằng số đo, so sánh số query trước/sau trên cùng dữ liệu và kiểm tra quyền, lọc, phân trang tương đương.
+- [ ] Elasticsearch. Chốt tập dữ liệu và cơ chế đồng bộ khi duyệt, thay revision, ẩn, xóa. Kiểm tra tìm mờ, đồng nghĩa, highlight và bộ lọc với dữ liệu kiểm thử, kể cả bài bị loại khỏi chỉ mục công khai.
+- [ ] Neo4j. Chờ chốt nghiệp vụ và API. Ứng viên là gợi ý từ follow và chủ đề. Chốt dữ liệu, đồng bộ và giả thuyết cần kiểm chứng.
+- [ ] Transaction cho Upvote và Reputation. Vote hiện cập nhật tài liệu Post. Chốt cộng/trừ điểm khi vote, đổi vote hoặc bỏ vote. Kiểm tra request đồng thời và rollback vote cùng điểm.
+- [ ] Optimistic concurrency. Chọn bài viết, Wiki hoặc Tag cho chỉnh sửa cộng đồng. Luồng chỉnh sửa bài đã có `editRevisionId`. Chốt cơ chế phát hiện và xử lý xung đột, kiểm tra hai phiên sửa đồng thời.
+- [ ] Pessimistic concurrency. Chọn đổi thưởng hoặc giới hạn tương tác, chốt bất biến rồi chọn cơ chế kiểm soát ghi phù hợp với datastore. Kiểm tra nhiều request đồng thời.
+- [ ] Worker crawl tin. Chốt khóa định danh bài, chống trùng khi retry, phân công worker và phục hồi khi worker dừng giữa chừng. Kiểm tra retry, nhiều worker và tiếp quản việc dang dở.
+
+### Quy trình cho từng đợt triển khai
+
+1. Chốt phạm vi và các quyết định nghiệp vụ trước khi sửa code. Kiểm tra working tree, cập nhật `main` bằng fast-forward rồi tạo nhánh từ `main` mới nhất với tiền tố `feat/`, `fix/`, `refactor/` hoặc `docs/`. Dùng cùng tên nhánh nếu đợt có hai repo.
+2. Triển khai BE trước nếu FE phụ thuộc hợp đồng mới. Ghi endpoint, payload, quyền, mã lỗi và hành vi. FE dùng API base URL tập trung. Giữ `.env` thật ngoài Git và secret ở BE. Giữ `*.module.ts` tại gốc feature BE và nhóm file theo vai trò. Tái sử dụng code hiện có và chia commit theo nội dung dễ review.
+3. Chạy `npm run build` và `npm test` ở BE, `npm run typecheck`, `npm run lint` và `npm run build` ở FE. Smoke test luồng ảnh hưởng và kiểm tra thay đổi UI trên trình duyệt. Ghi môi trường, dữ liệu thử, dịch vụ thật hoặc giả lập. Chỉ tick mục đã xác minh.
+4. Commit theo Conventional Commits, ký GPG và xác minh chữ ký trước khi push. Mở draft PR vào `main`, liên kết hai PR nếu có. Gửi link, phần cần review, cách test thủ công, kết quả xác minh và phần còn mở.
+5. Chờ xác nhận merge và kiểm tra HEAD trùng commit đã review. Merge BE trước nếu FE phụ thuộc BE. Dùng merge commit để giữ commit đã ký. Sau merge, về `main`, pull fast-forward, xác nhận commit PR đã vào `main`, xóa đúng nhánh đã merge ở local và remote, chạy `git fetch --prune origin`, kiểm tra working tree sạch và `main` đồng bộ. Chờ chốt ưu tiên tiếp theo.
