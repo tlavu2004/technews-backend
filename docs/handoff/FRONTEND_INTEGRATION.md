@@ -8,6 +8,13 @@ Start Docker and run `npm ci`, `npm run db:up`, and `npm run dev` in the backend
 
 Start the frontend with `npm ci` and `npm run dev`. The default API base is `http://localhost:3000/api/v1`. Use the frontend `.env.example` for an explicit override if needed. See the [backend setup and endpoint inventory](../migrations/NESTJS_BACKEND.md).
 
+## Latest News Feed pagination
+
+- Send `POST /api/v1/posts/search?sortField=createdAt&sortType=desc&size=9&cursor=` for the first page. The empty `cursor` opts into cursor pagination. Omit `page`. Size defaults to 10 and accepts 1–50.
+- Send the existing search and filter fields as JSON. The response is `{ success: true, data, nextCursor }`. URL-encode `nextCursor` on the next request, with the same filters. A null cursor means the feed is exhausted.
+- Cursor pages contain approved, publicly visible posts, ordered by `createdAt` and `_id` descending. This applies to guests and authenticated readers. A refresh starts from the newest posts. Posts hidden or deleted between requests are excluded from later pages.
+- Invalid cursors, changed filters, unsupported sorting or pagination options, and requests for review, working copies, hidden posts, or bookmarks return HTTP 400 with code `INVALID_FEED_CURSOR`. Omitting `cursor` preserves the existing offset API and response.
+
 ## Integration checklist
 
 | Area | Frontend work | Acceptance check |
