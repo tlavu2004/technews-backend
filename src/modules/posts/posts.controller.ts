@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import type { Response } from 'express';
-import { sendResult, InputBody, RouteParams, QueryParams, CurrentUser, AuthenticatedUser, UploadedImage } from '../common/http.js';
-import { JwtAuthGuard, PostAuthorGuard, AdminOrManagerGuard, OptionalJwtAuthGuard } from '../common/auth.guards.js';
-import { CloudinaryImageInterceptor, imageUploadResult } from '../common/upload.interceptor.js';
+import { sendResult, InputBody, RouteParams, QueryParams, CurrentUser, AuthenticatedUser, UploadedImage } from '../../common/http.js';
+import { JwtAuthGuard, PostAuthorGuard, AdminOrManagerGuard, OptionalJwtAuthGuard } from '../../common/auth.guards.js';
+import { CloudinaryImageInterceptor, imageUploadResult } from '../media/upload.interceptor.js';
 import { PostsService } from './posts.service.js';
 
 @Controller('posts')

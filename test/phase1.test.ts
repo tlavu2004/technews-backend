@@ -6,11 +6,11 @@ import cloudinary from 'cloudinary';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
-import { PasswordResetMailer } from '../src/auth/send-email.js';
-import User from '../src/models/userModel.js';
-import Post from '../src/models/postModel.js';
-import Media from '../src/models/avatarUploadModel.js';
-import Notification from '../src/models/notificationModel.js';
+import { PasswordResetMailer } from '../src/modules/auth/send-email.js';
+import User from '../src/modules/users/user.model.js';
+import Post from '../src/modules/posts/post.model.js';
+import Media from '../src/modules/media/avatar-upload.model.js';
+import Notification from '../src/modules/notifications/notification.model.js';
 
 test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   delete process.env.MONGODB_URI;

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { reply, InputBody, RouteParams } from '../common/http.js';
-import Category from "../models/categoryModel.js";
+import { reply, InputBody, RouteParams } from '../../common/http.js';
+import Category from "./category.model.js";
 
 @Injectable()
 export class CategoriesService {

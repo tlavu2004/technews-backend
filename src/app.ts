@@ -5,7 +5,7 @@ import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express
 import cloudinary from 'cloudinary';
 import mongoose from 'mongoose';
 import { AppModule } from './app.module.js';
-import { cloudinaryMediaRoot } from './common/media-paths.js';
+import { cloudinaryMediaRoot } from './modules/media/media-paths.js';
 import getMongoDbConfig from './mongodb-config.cjs';
 
 export async function createApp() {

@@ -1,14 +1,14 @@
 import cloudinary from 'cloudinary';
 import { Injectable } from '@nestjs/common';
-import { reply, QueryParams, InputBody, RouteParams, UploadedImage, AuthenticatedUser } from '../common/http.js';
-import Post, { publicPostFilter } from "../models/postModel.js";
-import User from '../models/userModel.js';
-import Comment from "../models/commentModel.js";
+import { reply, QueryParams, InputBody, RouteParams, UploadedImage, AuthenticatedUser } from '../../common/http.js';
+import Post, { publicPostFilter } from "./post.model.js";
+import User from '../users/user.model.js';
+import Comment from "../comments/comment.model.js";
 import mongoose from 'mongoose';
-import Tag from "../models/tagModel.js"; // Ensure Tag model is imported
-import Media from '../models/avatarUploadModel.js';
-import { syncPostImages } from '../common/media-lifecycle.js';
-import Category from '../models/categoryModel.js';
+import Tag from "../tags/tag.model.js"; // Ensure Tag model is imported
+import Media from '../media/avatar-upload.model.js';
+import { syncPostImages } from '../media/media-lifecycle.js';
+import Category from '../categories/category.model.js';
 
 const reviewerRoles = ['ADMIN', 'MANAGER'];
 const editorialFields = ['title', 'content', 'thumbnail', 'thumbnailPublicId', 'categoryId', 'tagsId'] as const;

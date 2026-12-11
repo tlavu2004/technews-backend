@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { reply, InputBody, RouteParams, AuthenticatedUser } from '../common/http.js';
+import { reply, InputBody, RouteParams, AuthenticatedUser } from '../../common/http.js';
 import mongoose from 'mongoose';
 import { notifyRecipient } from './notification-events.js';
-import Notification from '../models/notificationModel.js';
+import Notification from './notification.model.js';
 
 @Injectable()
 export class NotificationsService {

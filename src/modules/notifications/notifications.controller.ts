@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post, Res, Sse, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { sendResult, InputBody, RouteParams, CurrentUser, AuthenticatedUser } from '../common/http.js';
-import { AdminGuard, JwtAuthGuard } from '../common/auth.guards.js';
+import { sendResult, InputBody, RouteParams, CurrentUser, AuthenticatedUser } from '../../common/http.js';
+import { AdminGuard, JwtAuthGuard } from '../../common/auth.guards.js';
 import { streamNotificationChanges } from './notification-events.js';
 import { NotificationsService } from './notifications.service.js';
 

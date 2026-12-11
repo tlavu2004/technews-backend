@@ -1,6 +1,6 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import type User from '../models/userModel.js';
+import type User from '../modules/users/user.model.js';
 
 // Legacy payloads vary by endpoint and include both JSON and multipart values.
 export type InputBody = Record<string, any>;

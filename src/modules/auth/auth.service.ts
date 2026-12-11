@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { reply, InputBody, AuthenticatedUser } from '../common/http.js';
-import User from "../models/userModel.js";
+import { reply, InputBody, AuthenticatedUser } from '../../common/http.js';
+import User from "../users/user.model.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { PasswordResetMailer } from "./send-email.js";

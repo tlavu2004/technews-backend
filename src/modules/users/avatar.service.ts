@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import cloudinary from 'cloudinary';
 import mongoose from 'mongoose';
-import { AuthenticatedUser, InputBody, reply } from '../common/http.js';
-import { avatarFolder } from '../common/media-paths.js';
-import AvatarUpload from '../models/avatarUploadModel.js';
-import MediaSettings from '../models/mediaSettingsModel.js';
-import { retentionDeadline } from '../common/media-lifecycle.js';
-import User from '../models/userModel.js';
+import { AuthenticatedUser, InputBody, reply } from '../../common/http.js';
+import { avatarFolder } from '../media/media-paths.js';
+import AvatarUpload from '../media/avatar-upload.model.js';
+import MediaSettings from '../media/media-settings.model.js';
+import { retentionDeadline } from '../media/media-lifecycle.js';
+import User from './user.model.js';
 
 const maxBytes = 5 * 1024 * 1024;
 const types = new Set(['image/jpeg', 'image/png', 'image/webp']);

@@ -5,8 +5,8 @@ import multer from 'multer';
 import { pipeline } from 'node:stream';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { reply, AuthenticatedRequest, UploadedImage } from './http.js';
-import Media from '../models/avatarUploadModel.js';
+import { reply, AuthenticatedRequest, UploadedImage } from '../../common/http.js';
+import Media from './avatar-upload.model.js';
 import { avatarFolder, postImageFolder } from './media-paths.js';
 
 const allowedTypes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif']);

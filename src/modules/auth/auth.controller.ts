@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Inject, Post, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { sendResult, InputBody, CurrentUser, AuthenticatedUser } from '../common/http.js';
-import { CheckTokenHeaderGuard, JwtAuthGuard } from '../common/auth.guards.js';
+import { sendResult, InputBody, CurrentUser, AuthenticatedUser } from '../../common/http.js';
+import { CheckTokenHeaderGuard, JwtAuthGuard } from '../../common/auth.guards.js';
 import { AuthService } from './auth.service.js';
 
 @Controller('auth')

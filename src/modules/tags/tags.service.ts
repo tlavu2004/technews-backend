@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { reply, InputBody, RouteParams } from '../common/http.js';
-import Tag from "../models/tagModel.js";
+import { reply, InputBody, RouteParams } from '../../common/http.js';
+import Tag from "./tag.model.js";
 
 @Injectable()
 export class TagsService {
