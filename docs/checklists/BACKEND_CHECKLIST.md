@@ -2,6 +2,10 @@
 
 Check an item after its acceptance criteria have been verified. Leave planned or partially delivered work unchecked.
 
+## News Feed verification
+
+- [x] Local NestJS and isolated Docker MongoDB verified public cursor pagination, tied creation times, insertion and hiding between pages, filter binding, invalid requests, exhaustion, and the legacy offset response. `npm run build` and `npm test` passed (12/12). [Cursor contract](../handoff/FRONTEND_INTEGRATION.md#latest-news-feed-pagination)
+
 ## Step 0 · Record the baseline
 
 - [x] Record backend work and frontend dependencies in a repository-specific checklist.

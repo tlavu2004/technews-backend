@@ -9,6 +9,7 @@ import { createApp } from '../src/app.js';
 import { PasswordResetMailer } from '../src/modules/auth/services/send-email.js';
 import User from '../src/modules/users/models/user.model.js';
 import Post from '../src/modules/posts/models/post.model.js';
+import Category from '../src/modules/categories/models/category.model.js';
 import Media from '../src/modules/media/models/avatar-upload.model.js';
 import Notification from '../src/modules/notifications/models/notification.model.js';
 
@@ -105,6 +106,48 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
   const admin = await signup('admin');
   await User.updateOne({ _id: admin.user._id }, { role: 'ADMIN' });
   await User.updateOne({ _id: manager.user._id }, { role: 'MANAGER' });
+
+  await t.test('public feed cursor orders tied posts and retains filters across writes', async () => {
+    const category = await Category.create({ name: 'Feed fixture', slug: 'feed-fixture' });
+    const createdAt = new Date('2025-06-01T00:00:00Z');
+    async function post(overrides: Partial<{ createdAt: Date; isHidden: boolean; status: string; isDeleted: boolean }> = {}) {
+      return Post.create({
+        title: 'Cursor fixture', thumbnail: 'https://example.test/feed.png', content: 'Feed body',
+        authorId: author.user._id, categoryId: category._id, createdAt, status: 'APPROVED', ...overrides,
+      });
+    }
+    const oldest = await post();
+    const hiddenLater = await post();
+    const newest = await post();
+    await post({ status: 'PENDING' });
+    await post({ isDeleted: true });
+    const body = { categoryIds: [String(category._id)] };
+    const path = '/posts/search?sortType=desc&size=1';
+    const first = await request('POST', path + '&cursor=', 200, { body, token: admin.token });
+    assert.deepEqual(first.data.map((item: { _id: string }) => item._id), [String(newest._id)]);
+    assert.equal(typeof first.nextCursor, 'string');
+
+    await post({ createdAt: new Date('2025-06-02T00:00:00Z') });
+    await Post.updateOne({ _id: hiddenLater._id }, { isHidden: true });
+    const continuation = path + '&cursor=' + encodeURIComponent(first.nextCursor);
+    const last = await request('POST', continuation, 200, { body });
+    assert.deepEqual(last.data.map((item: { _id: string }) => item._id), [String(oldest._id)]);
+    assert.equal(last.nextCursor, null);
+    const empty = await request('POST', path + '&cursor=', 200, { body: { ...body, search: 'no matches' } });
+    assert.deepEqual(empty.data, []);
+    assert.equal(empty.nextCursor, null);
+    const mismatch = await request('POST', continuation, 400, { body: { ...body, search: 'changed' } });
+    assert.equal(mismatch.code, 'INVALID_FEED_CURSOR');
+    await request('POST', path + '&cursor=invalid', 400, { body });
+    await request('POST', path + '&cursor=&page=1', 400, { body });
+    await request('POST', '/posts/search?sortType=desc&size=51&cursor=', 400, { body });
+    const legacy = await request('POST', path + '&page=2', 200, { body });
+    assert.equal(legacy.page, 2);
+    assert.equal(legacy.totalItems, 3);
+    assert.equal('nextCursor' in legacy, false);
+    await Post.deleteMany({ categoryId: category._id });
+    await category.deleteOne();
+  });
 
   await t.test('v1 serves public, protected and streaming routes and retires the old prefix', async () => {
     await request('GET', '/categories', 200);
