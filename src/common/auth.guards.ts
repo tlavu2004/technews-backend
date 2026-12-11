@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestjs/common';
 import { isValidObjectId } from 'mongoose';
 import jwt from 'jsonwebtoken';
-import User from '../models/userModel.js';
-import Post from '../models/postModel.js';
+import User from '../modules/users/models/user.model.js';
+import Post from '../modules/posts/models/post.model.js';
 import type { AuthenticatedRequest } from './http.js';
 
 @Injectable()

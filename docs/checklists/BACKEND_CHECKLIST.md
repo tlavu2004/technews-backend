@@ -51,5 +51,5 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 ## Step 4 · Deliver platform changes separately
 
 - [x] Move TechNews routes to `/api/v1`, retire the legacy `/api` prefix, and document the compatibility policy and coordinated cutover. Local build and all 11 HTTP regression tests passed, including v1 public reads, authentication, SSE, avatar request validation, and legacy 404 responses. The paired frontend API client smoke test also passed against local NestJS and MongoDB. [Migration guide](../migrations/NESTJS_BACKEND.md#endpoint-inventory) · [PR #19](https://github.com/tlavu2004/technews-backend/pull/19)
-- [ ] Refactor the NestJS folder structure in a separate change and verify that API paths, payloads, and permissions are preserved.
+- [x] Organize NestJS features under `src/modules/`. Keep each `*.module.ts` at the feature root and group its other files in role-specific directories, including `controllers/`, `services/`, and `models/`. Shared image handling lives in `src/modules/media/`; HTTP helpers and guards remain in `src/common/`. The refactor preserves the `/api/v1` contract, schemas, and migration tooling. Backend build and all 11 local MongoDB HTTP regression tests passed.
 - [ ] Define a graph use case and qualify Neo4j in a separate change with its own data model, contract, and tests.
