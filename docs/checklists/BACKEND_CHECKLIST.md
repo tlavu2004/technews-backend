@@ -4,7 +4,7 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 ## News Feed verification
 
-- [x] Local NestJS and isolated Docker MongoDB verified public cursor pagination, tied creation times, insertion and hiding between pages, filter binding, invalid requests, exhaustion, and the legacy offset response. `npm run build` and `npm test` passed (12/12). [Cursor contract](../handoff/FRONTEND_INTEGRATION.md#latest-news-feed-pagination)
+- [x] Local NestJS and isolated Docker MongoDB verified cursor pagination in both directions, tied creation times, insertion and hiding between pages, filter and direction binding, invalid requests, exhaustion, and the legacy offset response. `npm run build` and `npm test` passed (12/12). [Cursor contract](../handoff/FRONTEND_INTEGRATION.md#news-feed-pagination)
 
 ## Step 0 · Record the baseline
 

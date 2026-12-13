@@ -145,6 +145,16 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     assert.equal(legacy.page, 2);
     assert.equal(legacy.totalItems, 3);
     assert.equal('nextCursor' in legacy, false);
+    const ascendingPath = '/posts/search?sortType=asc&size=1&cursor=';
+    const ascending = await request('POST', ascendingPath, 200, { body });
+    assert.equal(ascending.data[0]._id, String(oldest._id));
+    const nextAscending = ascendingPath + encodeURIComponent(ascending.nextCursor);
+    const secondAscending = await request('POST', nextAscending, 200, { body });
+    assert.equal(secondAscending.data[0]._id, String(newest._id));
+    const lastAscending = await request('POST', ascendingPath + encodeURIComponent(secondAscending.nextCursor), 200, { body });
+    assert.equal(lastAscending.data.length, 1);
+    assert.equal(lastAscending.nextCursor, null);
+    await request('POST', ascendingPath + encodeURIComponent(first.nextCursor), 400, { body });
     await Post.deleteMany({ categoryId: category._id });
     await category.deleteOne();
   });

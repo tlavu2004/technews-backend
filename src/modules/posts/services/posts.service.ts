@@ -64,7 +64,7 @@ export class PostsService {
         const cursorMode = query.cursor !== undefined;
         const invalidCursor = () => reply(400, { success: false, code: 'INVALID_FEED_CURSOR', message: 'Invalid feed cursor or pagination options' });
         if (cursorMode && (typeof query.cursor !== 'string' || query.cursor.length > 160 ||
-            sortField !== 'createdAt' || sortType !== -1 || query.page !== undefined ||
+            sortField !== 'createdAt' || (query.sortType !== 'asc' && query.sortType !== 'desc') || query.page !== undefined ||
             (query.size !== undefined && (!/^\d+$/.test(query.size) || size < 1 || size > 50 || Number(query.size) !== size)) ||
             body.reviewMode || body.workingCopies || body.hiddenOnly || body.isBookmarked || body.bookmarkedByUserId)) {
             return invalidCursor();
@@ -147,7 +147,7 @@ export class PostsService {
         }
 
         const filterHash = cursorMode
-            ? createHash('sha256').update(JSON.stringify(filter)).digest('base64url')
+            ? createHash('sha256').update(JSON.stringify({ filter, sortType })).digest('base64url')
             : '';
         if (cursorMode) {
             queryFilter = { $and: [filter, publicPostFilter] };
@@ -158,9 +158,10 @@ export class PostsService {
                     !id || !mongoose.isObjectIdOrHexString(id) || hash !== filterHash || extra !== undefined) {
                     return invalidCursor();
                 }
+                const after = sortType === -1 ? '$lt' : '$gt';
                 queryFilter.$and!.push({ $or: [
-                    { createdAt: { $lt: createdAt } },
-                    { createdAt, _id: { $lt: new mongoose.Types.ObjectId(id) } },
+                    { createdAt: { [after]: createdAt } },
+                    { createdAt, _id: { [after]: new mongoose.Types.ObjectId(id) } },
                 ] });
             }
         }
@@ -168,7 +169,7 @@ export class PostsService {
         const postsQuery = Post.find(queryFilter)
                                 .skip(cursorMode ? 0 : (page - 1) * size)
                                 .limit(cursorMode ? size + 1 : size)
-                                .sort(cursorMode ? { createdAt: -1, _id: -1 } : { [sortField]: sortType })
+                                .sort(cursorMode ? { createdAt: sortType, _id: sortType } : { [sortField]: sortType })
                                 .populate('authorId', 'username profile isBanned')
                                 .populate('categoryId', 'name slug')
                                 .populate('tagsId', 'name slug');
