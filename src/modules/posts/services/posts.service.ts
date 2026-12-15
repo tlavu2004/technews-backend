@@ -169,7 +169,7 @@ export class PostsService {
         const postsQuery = Post.find(queryFilter)
                                 .skip(cursorMode ? 0 : (page - 1) * size)
                                 .limit(cursorMode ? size + 1 : size)
-                                .sort(cursorMode ? { createdAt: sortType, _id: sortType } : { [sortField]: sortType })
+                                .sort(cursorMode ? { createdAt: sortType, _id: sortType } : { [sortField]: sortType, _id: sortType })
                                 .populate('authorId', 'username profile isBanned')
                                 .populate('categoryId', 'name slug')
                                 .populate('tagsId', 'name slug');
