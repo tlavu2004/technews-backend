@@ -1,4 +1,5 @@
 import cloudinary from 'cloudinary';
+import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { reply, QueryParams, InputBody, RouteParams, UploadedImage, AuthenticatedUser } from '../../../common/http.js';
 import Post, { publicPostFilter } from "../models/post.model.js";
@@ -60,6 +61,14 @@ export class PostsService {
         const page = parseInt(query.page) || 1;  // Default page number is 1
         const sortField = query.sortField || 'createdAt';  // Default sorting is by createdAt
         const sortType = query.sortType === 'desc' ? -1 : 1;  // Default sorting type is ascending
+        const cursorMode = query.cursor !== undefined;
+        const invalidCursor = () => reply(400, { success: false, code: 'INVALID_FEED_CURSOR', message: 'Invalid feed cursor or pagination options' });
+        if (cursorMode && (typeof query.cursor !== 'string' || query.cursor.length > 160 ||
+            sortField !== 'createdAt' || (query.sortType !== 'asc' && query.sortType !== 'desc') || query.page !== undefined ||
+            (query.size !== undefined && (!/^\d+$/.test(query.size) || size < 1 || size > 50 || Number(query.size) !== size)) ||
+            body.reviewMode || body.workingCopies || body.hiddenOnly || body.isBookmarked || body.bookmarkedByUserId)) {
+            return invalidCursor();
+        }
 
         // Building the filter object from the request body
         const filter: mongoose.FilterQuery<unknown> = {};
@@ -137,10 +146,30 @@ export class PostsService {
             ] }] };
         }
 
+        const filterHash = cursorMode
+            ? createHash('sha256').update(JSON.stringify({ filter, sortType })).digest('base64url')
+            : '';
+        if (cursorMode) {
+            queryFilter = { $and: [filter, publicPostFilter] };
+            if (query.cursor) {
+                const [timestamp, id, hash, extra] = query.cursor.split('.');
+                const createdAt = new Date(Number(timestamp));
+                if (!/^\d{1,16}$/.test(timestamp) || !Number.isFinite(createdAt.getTime()) ||
+                    !id || !mongoose.isObjectIdOrHexString(id) || hash !== filterHash || extra !== undefined) {
+                    return invalidCursor();
+                }
+                const after = sortType === -1 ? '$lt' : '$gt';
+                queryFilter.$and!.push({ $or: [
+                    { createdAt: { [after]: createdAt } },
+                    { createdAt, _id: { [after]: new mongoose.Types.ObjectId(id) } },
+                ] });
+            }
+        }
+
         const postsQuery = Post.find(queryFilter)
-                                .skip((page - 1) * size)
-                                .limit(size)
-                                .sort({ [sortField]: sortType })
+                                .skip(cursorMode ? 0 : (page - 1) * size)
+                                .limit(cursorMode ? size + 1 : size)
+                                .sort(cursorMode ? { createdAt: sortType, _id: sortType } : { [sortField]: sortType, _id: sortType })
                                 .populate('authorId', 'username profile isBanned')
                                 .populate('categoryId', 'name slug')
                                 .populate('tagsId', 'name slug');
@@ -148,6 +177,14 @@ export class PostsService {
             postsQuery.select('+revision').populate('revision.categoryId', 'name slug').populate('revision.tagsId', 'name slug');
         }
         const posts = await postsQuery;
+        if (cursorMode) {
+            const data = posts.slice(0, size);
+            const last = data.at(-1);
+            const nextCursor = last && posts.length > size
+                ? `${last.createdAt.getTime()}.${last._id}.${filterHash}`
+                : null;
+            return reply(200, { success: true, data, nextCursor });
+        }
         const totalPosts = await Post.countDocuments(queryFilter);
         const hasOtherReviewer = Boolean(reviewMode && user && await this.otherReviewer(user));
         const data = workingCopies && user

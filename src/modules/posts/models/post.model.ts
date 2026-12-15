@@ -58,6 +58,8 @@ postSchema.set('toJSON', {
   },
 });
 
+postSchema.index({ status: 1, createdAt: -1, _id: -1 });
+
 const Post = mongoose.model("Post", postSchema);
 
 export const publicPostFilter = {
