@@ -63,11 +63,23 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 Mốc bàn giao local là BE #21 và FE #16. Nghiệm thu signed avatar trên dev đã triển khai vẫn theo Step 3.
 
-### Cặp PR đề xuất đầu tiên · News Feed
+### News Feed · [BE #22](https://github.com/tlavu2004/technews-backend/pull/22) và [FE #17](https://github.com/tlavu2004/technews-frontend/pull/17)
 
-- [ ] `feat/news-feed-infinite-scroll` · Công bố hợp đồng cursor bổ sung cho `POST /api/v1/posts/search` ở chế độ feed công khai. Kết quả chỉ có bài đọc được công khai, dùng `createdAt` và `_id` làm thứ tự ổn định, giữ bộ lọc qua các trang. Chốt định dạng cursor, `nextCursor`, giới hạn, lỗi 400 và cách xử lý cursor khác bộ lọc. Giữ tương thích cho các caller dùng `page`/`size`.
-- [ ] Kiểm tra HTTP với thời điểm tạo trùng nhau, bài mới được chèn giữa hai lần tải, bài bị ẩn, thay đổi bộ lọc, cursor lỗi, trang cuối và caller phân trang cũ. Công bố hợp đồng trước khi FE tích hợp. [Checklist FE](https://github.com/tlavu2004/technews-frontend/blob/main/docs/checklists/FRONTEND_CHECKLIST.md)
-- [ ] Chốt trước khi code. Đề xuất tải tự động cho feed mới nhất theo `createdAt desc`, tiếp tục dùng phân trang hiện tại cho chế độ theo lượt xem. Bài mới xuất hiện khi làm mới feed.
+- [x] Công bố và kiểm tra cursor hai chiều cho feed công khai, khóa cursor theo bộ lọc và thứ tự, giữ hợp đồng offset và dùng ID để phân xử khi các bài có cùng lượt xem.
+- [x] Build và 12/12 kiểm thử HTTP qua với MongoDB local, gồm dữ liệu cùng thời điểm tạo, thay đổi bài giữa các trang và cursor sai bộ lọc hoặc hướng.
+- [ ] Nghiệm thu News Feed trên môi trường dev đã triển khai.
+
+### PR dự kiến theo thứ tự
+
+1. Review Posts · BE tham gia nếu cần đổi quyền hoặc hợp đồng duyệt revision.
+2. Comment workflows.
+3. Moderation notifications.
+4. Notification deletion and retention.
+5. Pagination for moderation and media histories.
+6. GraphQL News Feed with DataLoader, rồi GraphQL Post Detail and Comments.
+7. Elasticsearch post search, sau khi chốt chỉ mục và luồng đồng bộ.
+8. Graph recommendations, Vote reputation, Community editing, Concurrent redemption và Idempotent crawler workers, mỗi mục chờ chốt nghiệp vụ trước khi mở PR.
+
 
 ### Sau cặp PR đầu tiên
 
@@ -89,5 +101,5 @@ Mốc bàn giao local là BE #21 và FE #16. Nghiệm thu signed avatar trên de
 1. Chốt phạm vi và các quyết định nghiệp vụ trước khi sửa code. Kiểm tra working tree, cập nhật `main` bằng fast-forward rồi tạo nhánh từ `main` mới nhất với tiền tố `feat/`, `fix/`, `refactor/` hoặc `docs/`. Dùng cùng tên nhánh nếu đợt có hai repo.
 2. Triển khai BE trước nếu FE phụ thuộc hợp đồng mới. Ghi endpoint, payload, quyền, mã lỗi và hành vi. FE dùng API base URL tập trung. Giữ `.env` thật ngoài Git và secret ở BE. Giữ `*.module.ts` tại gốc feature BE và nhóm file theo vai trò. Tái sử dụng code hiện có và chia commit theo nội dung dễ review.
 3. Chạy `npm run build` và `npm test` ở BE, `npm run typecheck`, `npm run lint` và `npm run build` ở FE. Smoke test luồng ảnh hưởng và kiểm tra thay đổi UI trên trình duyệt. Ghi môi trường, dữ liệu thử, dịch vụ thật hoặc giả lập. Chỉ tick mục đã xác minh.
-4. Commit theo Conventional Commits, ký GPG và xác minh chữ ký trước khi push. Mở draft PR vào `main`, liên kết hai PR nếu có. Gửi link, phần cần review, cách test thủ công, kết quả xác minh và phần còn mở.
+4. Commit theo Conventional Commits, ký GPG và xác minh chữ ký trước khi push. Mở PR ở trạng thái Ready for review vào `main` với phần tóm tắt bằng tiếng Anh, liên kết hai PR nếu có. Gửi link, phần cần review, cách test thủ công, kết quả xác minh và phần còn mở.
 5. Chờ xác nhận merge và kiểm tra HEAD trùng commit đã review. Merge BE trước nếu FE phụ thuộc BE. Dùng merge commit để giữ commit đã ký. Sau merge, về `main`, pull fast-forward, xác nhận commit PR đã vào `main`, xóa đúng nhánh đã merge ở local và remote, chạy `git fetch --prune origin`, kiểm tra working tree sạch và `main` đồng bộ. Chờ chốt ưu tiên tiếp theo.
