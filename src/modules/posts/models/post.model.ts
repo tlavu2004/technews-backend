@@ -31,6 +31,8 @@ const postSchema = new mongoose.Schema({
   authorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true }, // Thêm categoryId
   tagsId: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Tag' }], // Thêm tagsId
+  publishedAt: Date,
+  submissionVersion: String,
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
   upvotesCount: { type: Number, default: 0 },

@@ -27,11 +27,16 @@ export class PostsService {
     return User.exists({ _id: { $ne: user._id }, role: { $in: reviewerRoles }, isBanned: { $ne: true } });
   }
 
+  private reviewVersion(post: InstanceType<typeof Post>) {
+    return post.revision?._id.toString() ?? post.submissionVersion ?? post._id.toString();
+  }
+
   private workingCopy(post: InstanceType<typeof Post>, user: AuthenticatedUser, hasOtherReviewer = false) {
     const revision = post.revision;
     const self = (revision?.editorId ?? post.authorId?._id)?.equals(user._id);
     return {
       ...post.toJSON(),
+      reviewVersion: this.reviewVersion(post),
       ...(revision && {
         title: revision.title, content: revision.content, thumbnail: revision.thumbnail,
         categoryId: revision.categoryId, tagsId: revision.tagsId,
@@ -348,7 +353,8 @@ export class PostsService {
             return reply(404, { success: false, message: 'Post not found' });
         }
 
-        if (body.editRevisionId !== undefined && body.editRevisionId !== (current.revision?._id.toString() ?? '')) {
+        if ((body.editRevisionId !== undefined && body.editRevisionId !== (current.revision?._id.toString() ?? '')) ||
+            (body.reviewVersion !== undefined && body.reviewVersion !== this.reviewVersion(current))) {
             await session.abortTransaction();
             return reply(409, { success: false, message: 'The working copy changed. Reload before saving.' });
         }
@@ -389,6 +395,7 @@ export class PostsService {
         }
 
         post.updatedAt = new Date();
+        post.submissionVersion = new mongoose.Types.ObjectId().toString();
         const changedThumbnail = post.thumbnail !== undefined && post.thumbnail !== current.thumbnail;
         if (changedThumbnail && current.thumbnailPublicId) {
             previousImage = { path: current.thumbnail, filename: current.thumbnailPublicId };
@@ -803,6 +810,8 @@ export class PostsService {
         ...(publishedRevision && { revision: '$$REMOVE' }),
         [stateKey]: status,
         updatedAt: '$$NOW',
+        ...(!revisionId && status === 'PENDING' && { submissionVersion: new mongoose.Types.ObjectId().toString() }),
+        ...(!revisionId && status === 'APPROVED' && { publishedAt: { $ifNull: ['$publishedAt', '$$NOW'] } }),
         reviewRound: round,
         [reasonKey]: status === 'REJECTED' && reason !== undefined ? { $literal: reason } : '$$REMOVE',
         moderationHistory: {
@@ -857,6 +866,10 @@ export class PostsService {
     if (revision ? (typeof body.revisionId !== "string" || !revision._id.equals(body.revisionId)) : body.revisionId !== undefined) {
       return reply(409, { success: false, message: 'The review copy changed. Refresh before reviewing.' });
     }
+    if ((body.reviewVersion !== undefined && body.reviewVersion !== this.reviewVersion(current)) ||
+        (!revision && status !== 'PENDING' && (current.status !== 'PENDING' || !body.reviewVersion))) {
+      return reply(409, { success: false, message: 'The review copy changed. Refresh before reviewing.' });
+    }
     if (current.status === 'APPROVED' && !revision) {
       return reply(409, { success: false, message: 'There is no revision to review' });
     }
@@ -880,6 +893,7 @@ export class PostsService {
     const data = await mongoose.connection.transaction(async session => {
       const moderated = await Post.findOneAndUpdate({
       ...active, status: current.status,
+      submissionVersion: current.submissionVersion ?? { $exists: false },
       updatedAt: current.$isDefault('updatedAt') ? { $exists: false } : current.updatedAt,
       ...(revision ? { 'revision._id': revision._id, 'revision.status': revision.status } : { revision: { $exists: false } }),
       }, update, { new: true, session }).select('+revision');

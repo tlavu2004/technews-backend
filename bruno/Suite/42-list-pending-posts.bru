@@ -19,6 +19,7 @@ tests {
     expect(res.getStatus()).to.equal(200);
     const body = res.getBody();
     expect(body.success).to.equal(true);
+    bru.setVar("reviewVersion", body.data.find(item => item._id === bru.getVar("postId")).reviewVersion);
     expect(body.data.map(item => item._id)).to.include(bru.getVar("postId"));
   });
 }

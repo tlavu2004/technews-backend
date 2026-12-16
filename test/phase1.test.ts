@@ -397,11 +397,28 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     await request('POST', path + '/reject', 403, other);
     await request('PATCH', path + '/status', 403, { ...other, body: { status: 'APPROVED' } });
     await request('POST', path + '/reject', 400, manager);
+    const version = async () => (await request('GET', path + '/working-copy', 200, manager)).data.reviewVersion;
+    const beforeEdit = await version();
+    await request('PUT', path, 200, { ...author, body: { title: 'NestJS phase one', reviewVersion: beforeEdit } });
+    await request('PUT', path, 409, { ...author, body: { title: 'Obsolete', reviewVersion: beforeEdit } });
+    await request('PATCH', path + '/status', 409, {
+      ...manager, body: { status: 'REJECTED', reason: 'Outdated', reviewVersion: beforeEdit },
+    });
+    const original = await version();
+    assert.notEqual(original, beforeEdit);
+    await request('POST', path + '/approve', 409, manager);
     const rejected = await request('POST', path + '/reject', 200, {
-      ...manager, body: { reason: 'Needs sources' },
+      ...manager, body: { reviewVersion: original, reason: 'Needs sources' },
     });
     assert.equal(rejected.data.rejectionReason, 'Needs sources');
-    const approved = await request('POST', path + '/approve', 200, manager);
+    const stale = { ...manager, body: { reviewVersion: original } };
+    await request('POST', path + '/approve', 409, stale);
+    await request('POST', path + '/resubmit', 200, author);
+    await request('POST', path + '/approve', 409, stale);
+    const decision = { ...manager, body: { reviewVersion: await version() } };
+    const approved = await request('POST', path + '/approve', 200, decision);
+    assert.ok(approved.data.publishedAt);
+    await request('POST', path + '/approve', 409, decision);
     assert.equal(approved.data.status, 'APPROVED');
     assert.equal(approved.data.rejectionReason, undefined);
     assert.deepEqual((await request('GET', '/posts/pending', 200, manager)).data, []);
@@ -479,7 +496,8 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     const reviewerRevisionId = reviewerEdit.data.revisionId;
     assert.equal((await request('GET', path + '/working-copy', 200, manager)).data.approvalEligibility, 'OTHER_REVIEWER_REQUIRED');
     await request('POST', path + '/approve', 403, { ...manager, body: { revisionId: reviewerRevisionId, reason: 'Self review' } });
-    await request('POST', path + '/approve', 200, { ...admin, body: { revisionId: reviewerRevisionId } });
+    const published = await request('POST', path + '/approve', 200, { ...admin, body: { revisionId: reviewerRevisionId } });
+    assert.equal(published.data.publishedAt, approved.data.publishedAt);
     assert.equal((await request('GET', path, 200)).data.title, 'Reviewer edit');
     assert.equal((await request('GET', path + '/working-copy', 200, author)).data.revisionId, undefined);
 

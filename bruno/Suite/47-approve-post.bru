@@ -6,12 +6,16 @@ meta {
 
 post {
   url: {{baseUrl}}/posts/{{postId}}/approve
-  body: none
+  body: json
   auth: none
 }
 
 headers {
   Authorization: Bearer {{managerToken}}
+}
+
+body:json {
+  { "reviewVersion": "{{reviewVersion}}" }
 }
 
 tests {
