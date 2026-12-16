@@ -25,6 +25,7 @@ tests {
     expect(res.getStatus()).to.equal(200);
     const body = res.getBody();
     expect(body.success).to.equal(true);
+    bru.setVar("reviewVersion", body.data.reviewVersion);
     expect(body.data.status).to.equal("PENDING");
   });
 }

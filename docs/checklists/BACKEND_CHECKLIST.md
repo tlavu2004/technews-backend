@@ -83,7 +83,7 @@ Mốc bàn giao local là BE #21 và FE #16. Nghiệm thu signed avatar trên de
 
 ### Sau cặp PR đầu tiên
 
-- [ ] Review Posts, nếu cần đổi hợp đồng. Xác nhận phạm vi Manager/Admin, bản gốc đang chờ duyệt và revision đang chờ duyệt. Kiểm tra quyền, lý do từ chối, ngoại lệ tự duyệt, 409 khi revision cũ và nội dung công khai trong mỗi trạng thái.
+- [x] Review Posts. Manager/Admin gửi reviewVersion từ working-copy cho bài gốc hoặc revisionId cho bản sửa. Chỉ duyệt và từ chối bản PENDING, trả 409 khi bản thay đổi. Giữ publishedAt từ lần duyệt đầu, giữ quy tắc tự duyệt và lý do từ chối.
 - [ ] Bình luận. Kiểm tra đọc, tạo, sửa và xóa theo vai trò và trạng thái bài. Luồng tạo hiện kiểm tra bài công khai và ghi số đếm, bình luận, thông báo trong transaction. Luồng sửa/xóa lọc theo quyền trên bình luận. Chốt quyền sửa/xóa khi bài bị ẩn, ghi lỗi tái hiện nếu có và kiểm tra đồng bộ số đếm, inbox, badge.
 - [ ] Thông báo kiểm duyệt. Chốt người nhận, lý do được hiển thị và đích đến cho duyệt, từ chối và ẩn trước khi thêm sự kiện. Kiểm tra từng chuyển trạng thái và quyền xem đích đến.
 - [ ] Xóa thông báo. Inbox hiện đọc theo người nhận, có API đánh dấu đã đọc và đếm chưa đọc. Chốt xóa từng mục, hàng loạt hoặc retention, khi nào xóa cứng và tác động lên badge. Kiểm tra cách ly người nhận và số chưa đọc.
