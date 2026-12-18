@@ -69,9 +69,9 @@ Mốc bàn giao local là BE #21 và FE #16. Nghiệm thu signed avatar trên de
 - [x] Build và 12/12 kiểm thử HTTP qua với MongoDB local, gồm dữ liệu cùng thời điểm tạo, thay đổi bài giữa các trang và cursor sai bộ lọc hoặc hướng.
 - [ ] Nghiệm thu News Feed trên môi trường dev đã triển khai.
 
-### PR dự kiến theo thứ tự
+### Lộ trình PR theo thứ tự
 
-1. Review Posts · BE tham gia nếu cần đổi quyền hoặc hợp đồng duyệt revision.
+1. Review Posts và metadata · Đã hoàn tất BE #24 và FE #19.
 2. Comment workflows.
 3. Moderation notifications.
 4. Notification deletion and retention.
@@ -84,6 +84,45 @@ Mốc bàn giao local là BE #21 và FE #16. Nghiệm thu signed avatar trên de
 ### Sau cặp PR đầu tiên
 
 - [x] Review Posts. Manager/Admin gửi reviewVersion từ working-copy cho bài gốc hoặc revisionId cho bản sửa. Chỉ duyệt và từ chối bản PENDING, trả 409 khi bản thay đổi. Giữ publishedAt từ lần duyệt đầu, giữ quy tắc tự duyệt và lý do từ chối.
+
+### [FE #20](https://github.com/tlavu2004/technews-frontend/pull/20) · Theme, CKEditor và form bài viết
+
+`[x]` đã kiểm tra local · `[~]` còn xử lý trong FE #20 · `[ ]` để PR sau. Trạng thái phản ánh kết quả kiểm thử, không biểu thị đã merge. PR này chỉ sửa FE, giữ nguyên API BE.
+
+#### Đã nghiệm thu local · Mục 1–19
+
+- [x] System, Light và Dark. Giữ lựa chọn enabled/disabled cũ và theo thay đổi của hệ điều hành khi chọn System.
+- [x] CKEditor và form. Kiểm tra toolbar, Source, tương phản tiêu đề, giới hạn 250 ký tự và nhập tiếng Việt.
+- [x] Preview khi tạo/sửa và trước khi Restore. F5 trong cùng tab giữ nội dung và thumbnail qua sessionStorage và IndexedDB. Discard hoặc lưu thành công dọn bản nháp.
+- [x] Thumbnail JPEG/PNG. Hiện dung lượng và độ phân giải, kiểm tra 10 MiB và 25 MP tại FE, tránh dùng lại URL blob đã thu hồi.
+- [x] Phân biệt upload ảnh trong editor với gửi multipart kèm thumbnail. Khóa gửi lặp khi chờ, giữ dữ liệu và cho thử lại khi lỗi mạng. Tạo bài thành công trả 201.
+- [x] Mục 18–19. Đối chiếu Editor, Preview và bài sau duyệt. Kiểm tra heading, định dạng chữ, danh sách, trích dẫn, ảnh và caption, bảng, nhãn ngôn ngữ code, highlight và liên kết. Đã xem Light/Dark và mẫu mobile 374px.
+
+#### Còn xử lý trong FE #20
+
+- [~] Căn khung Post content với các trường khác khi thay đổi chiều rộng hoặc mở DevTools.
+- [~] Cho CKEditor tự tăng chiều cao đến giới hạn theo viewport rồi cuộn bên trong, giữ toolbar dễ truy cập.
+- [~] Kiểm tra caret ở đầu, giữa và cuối highlight vàng khi di chuyển bằng chuột và bàn phím trong cả hai theme.
+- [~] Tái hiện và sửa lỗi chọn Tags trên form tạo/sửa. Kiểm tra gợi ý, chọn, thêm và xóa tag.
+- [~] Post completion 4/4. Đánh dấu * cho thumbnail, tiêu đề, nội dung và danh mục. Khi sửa, tính cả ảnh và danh mục hiện có. Tags tùy chọn. Cho phép đi tới trường thiếu, chặn gửi thiếu dữ liệu nhưng vẫn cho preview và lưu nháp.
+- [~] Khi lưu thành công, tắt tiến trình upload và Saving… trước popup. Giữ khóa gửi đến khi đóng popup, mở khóa khi thất bại.
+- [~] Refactor giới hạn trong các file draft mới, đặc biệt `draftThumbnail.ts`. Kiểm tra lại lưu, thay ảnh, Restore, Discard và dọn ảnh sau khi gửi.
+
+#### Để PR sau
+
+- [ ] Chuẩn hóa tên file FE theo loại component, hook và utility. Tách refactor diện rộng khỏi phần draft của FE #20.
+- [ ] Thêm thao tác hiện/ẩn mật khẩu trên các form xác thực.
+- [ ] Làm lại logo và đồng bộ tên tab, favicon trong PR nhận diện.
+- [ ] Improve comment workflows theo phạm vi Bình luận bên dưới, dùng nhánh `feat/comment-workflows` cho FE và BE.
+- [ ] Chốt phạm vi i18n, ngôn ngữ mặc định và cách dịch thông báo từ API.
+- [ ] Chuẩn hóa route FE cho tạo, sửa và đọc bài. Giữ chuyển hướng từ đường dẫn cũ. `/create` là route FE, API tạo bài vẫn là `POST /api/v1/posts`.
+- [ ] Cải thiện bố cục và thao tác trên thẻ bài viết.
+- [ ] Giữ draft sau khi đóng tab. Chốt thời hạn, cách ly tài khoản, logout và xung đột nhiều tab trước khi chuyển metadata sang IndexedDB.
+- [ ] Đồng bộ popup thành công của Approve/Reject với luồng gửi bài, giữ xử lý lỗi revision cũ.
+- [ ] BE rà lại giới hạn multipart hiện tại 5 GiB cho ảnh bài viết, đối chiếu giới hạn Cloudinary và trả lỗi upload cụ thể. Giữ riêng chính sách avatar.
+
+### Backlog còn lại
+
 - [ ] Bình luận. Kiểm tra đọc, tạo, sửa và xóa theo vai trò và trạng thái bài. Luồng tạo hiện kiểm tra bài công khai và ghi số đếm, bình luận, thông báo trong transaction. Luồng sửa/xóa lọc theo quyền trên bình luận. Chốt quyền sửa/xóa khi bài bị ẩn, ghi lỗi tái hiện nếu có và kiểm tra đồng bộ số đếm, inbox, badge.
 - [ ] Thông báo kiểm duyệt. Chốt người nhận, lý do được hiển thị và đích đến cho duyệt, từ chối và ẩn trước khi thêm sự kiện. Kiểm tra từng chuyển trạng thái và quyền xem đích đến.
 - [ ] Xóa thông báo. Inbox hiện đọc theo người nhận, có API đánh dấu đã đọc và đếm chưa đọc. Chốt xóa từng mục, hàng loạt hoặc retention, khi nào xóa cứng và tác động lên badge. Kiểm tra cách ly người nhận và số chưa đọc.
