@@ -98,15 +98,17 @@ Mốc bàn giao local là BE #21 và FE #16. Nghiệm thu signed avatar trên de
 - [x] Phân biệt upload ảnh trong editor với gửi multipart kèm thumbnail. Khóa gửi lặp khi chờ, giữ dữ liệu và cho thử lại khi lỗi mạng. Tạo bài thành công trả 201.
 - [x] Mục 18–19. Đối chiếu Editor, Preview và bài sau duyệt. Kiểm tra heading, định dạng chữ, danh sách, trích dẫn, ảnh và caption, bảng, nhãn ngôn ngữ code, highlight và liên kết. Đã xem Light/Dark và mẫu mobile 374px.
 
-#### Còn xử lý trong FE #20
+#### FE #20 · Đã triển khai và kiểm thử local, chờ review
 
-- [~] Căn khung Post content với các trường khác khi thay đổi chiều rộng hoặc mở DevTools.
-- [~] Cho CKEditor tự tăng chiều cao đến giới hạn theo viewport rồi cuộn bên trong, giữ toolbar dễ truy cập.
-- [~] Kiểm tra caret ở đầu, giữa và cuối highlight vàng khi di chuyển bằng chuột và bàn phím trong cả hai theme.
-- [~] Tái hiện và sửa lỗi chọn Tags trên form tạo/sửa. Kiểm tra gợi ý, chọn, thêm và xóa tag.
-- [~] Post completion 4/4. Đánh dấu * cho thumbnail, tiêu đề, nội dung và danh mục. Khi sửa, tính cả ảnh và danh mục hiện có. Tags tùy chọn. Cho phép đi tới trường thiếu, chặn gửi thiếu dữ liệu nhưng vẫn cho preview và lưu nháp.
-- [~] Khi lưu thành công, tắt tiến trình upload và Saving… trước popup. Giữ khóa gửi đến khi đóng popup, mở khóa khi thất bại.
-- [~] Refactor giới hạn trong các file draft mới, đặc biệt `draftThumbnail.ts`. Kiểm tra lại lưu, thay ảnh, Restore, Discard và dọn ảnh sau khi gửi.
+Edge với form React và API, popup, vùng nhập CKEditor giả lập đã kiểm tra nháp IndexedDB, gợi ý tag, tiến độ, retry và khóa gửi. Dùng CSS bản build với HTML mẫu CKEditor ở 375×704, 1119×704, 1440×900 và 740×380 để đo kích thước và màu caret. Cần xem lại trên CKEditor Cloud và API thật khi review, đặc biệt thao tác đặt caret bằng chuột và phím mũi tên.
+
+- [x] Căn khung Post content với các trường khác khi thay đổi chiều rộng hoặc mở DevTools.
+- [x] Cho CKEditor tự tăng chiều cao đến giới hạn theo viewport rồi cuộn bên trong, giữ toolbar dễ truy cập.
+- [x] Điều chỉnh vùng đệm và màu caret ở đầu, giữa, cuối và ngoài highlight vàng trong cả hai theme.
+- [x] Thay datalist bằng bộ chọn Tags hỗ trợ tìm kiếm và tạo mới trên form tạo/sửa. Kiểm tra gợi ý, chọn, thêm và xóa tag.
+- [x] Post completion 4/4. Đánh dấu * cho thumbnail, tiêu đề, nội dung và danh mục. Khi sửa, tính cả ảnh và danh mục hiện có. Tags tùy chọn. Cho phép đi tới trường thiếu, chặn gửi thiếu dữ liệu nhưng vẫn cho preview và lưu nháp.
+- [x] Khi lưu thành công, tắt tiến trình upload và Saving… trước popup. Giữ khóa gửi đến khi đóng popup, mở khóa khi thất bại.
+- [x] Refactor giới hạn trong các file draft mới, đặc biệt `draftThumbnail.ts`. Kiểm tra lại lưu, thay ảnh, Restore, Discard và dọn ảnh sau khi gửi.
 
 #### Để PR sau
 
