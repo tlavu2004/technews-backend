@@ -10,6 +10,8 @@ import { PasswordResetMailer } from '../src/modules/auth/services/send-email.js'
 import User from '../src/modules/users/models/user.model.js';
 import Post from '../src/modules/posts/models/post.model.js';
 import Category from '../src/modules/categories/models/category.model.js';
+import Tag from '../src/modules/tags/models/tag.model.js';
+import { up as migrateTagKeys } from '../migrations/20261228000000-normalize-tag-keys.js';
 import Media from '../src/modules/media/models/avatar-upload.model.js';
 import Notification from '../src/modules/notifications/models/notification.model.js';
 
@@ -333,6 +335,99 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     uploaded.forEach((options, index) => assert.ok(options.public_id?.startsWith(folders[index] + '/')));
   });
 
+  await t.test('taxonomy validation, availability, and public popularity', async () => {
+    const path = '/posts/' + postId;
+    await request('GET', '/tags/manage', 401);
+    await request('GET', '/categories/manage', 403, author);
+    await request('GET', '/tags/manage', 200, manager);
+    const hiddenCategory = await request('POST', '/categories', 201, {
+      ...manager, body: { name: 'Hidden category', slug: 'hidden-category', isActive: false },
+    });
+    const category = await Category.findOne({ slug: 'backend' }).orFail();
+    const tag = (await request('POST', '/tags', 201, {
+      ...manager, body: { name: '  Cà   phê  ', slug: 'ca-phe' },
+    })).data;
+    await request('POST', '/tags', 409, { ...manager, body: { name: 'CA\u0300 PHÊ', slug: 'an-unused-slug' } });
+    await request('POST', '/tags', 400, { ...manager, body: { name: 'X', slug: 'one-letter' } });
+    await request('PUT', path, 409, { ...author, body: { categoryId: hiddenCategory.data._id } });
+    await request('PUT', path, 409, { ...author, body: { categoryId: new mongoose.Types.ObjectId() } });
+    for (const tags of ['x', ['X'], ['a'.repeat(41)], Array.from({ length: 11 }, (_, i) => 'tag-' + i)]) {
+      await request('PUT', path, 400, { ...author, body: { tags } });
+    }
+    const input = new FormData();
+    input.append('tags', JSON.stringify(['Cà phê', 'CA\u0300  PHÊ', 'Foo, Bar', 'a'.repeat(40)]));
+    const updated = await request('PUT', path, 200, { ...author, body: input });
+    assert.equal(updated.data.tagsId.length, 3);
+    assert.equal(updated.data.tagsId[0], tag._id);
+    const commaTag = await Tag.findOne({ name: 'Foo, Bar' }).orFail();
+    assert.equal((await request('GET', '/tags', 200)).data.some(item => item._id === String(commaTag._id)), false);
+
+    const popular = await Post.create({
+      title: 'Taxonomy count fixture', content: 'Content', thumbnail: 'https://example.test/taxonomy.png',
+      authorId: author.user._id, categoryId: category._id,
+      tagsId: [commaTag._id, commaTag._id], status: 'APPROVED',
+    });
+    try {
+      const snapshot = await request('GET', '/tags', 200);
+      assert.equal(snapshot.data.find(item => item._id === String(commaTag._id)).publicPostCount, 1);
+      assert.equal((await request('GET', '/categories', 200)).data.find(item => item.slug === 'backend').publicPostCount, 1);
+      await Post.updateOne({ _id: popular._id }, { isHidden: true });
+      assert.equal((await request('GET', '/tags', 200)).data.some(item => item._id === String(commaTag._id)), false);
+      await request('DELETE', '/tags/' + commaTag._id, 409, manager);
+      await request('DELETE', '/categories/' + category._id, 409, manager);
+      await request('PUT', '/tags/' + tag._id, 200, { ...manager, body: { isActive: false } });
+      await request('PUT', '/categories/' + category._id, 200, { ...manager, body: { isActive: false } });
+      assert.equal((await request('GET', '/tags', 200)).data.some(item => item._id === tag._id), false);
+      assert.equal((await request('GET', '/categories/manage', 200, manager)).data.find(item => item.slug === 'backend').isActive, false);
+      const retained = await request('PUT', path, 200, { ...author, body: { categoryId: category._id } });
+      assert.deepEqual(retained.data.tagsId, updated.data.tagsId);
+      await request('PUT', path, 200, { ...author, body: { tags: [] } });
+      await request('PUT', path, 409, { ...author, body: { tags: ['Cà phê'] } });
+      await request('PUT', '/categories/' + category._id, 200, { ...manager, body: { isActive: true } });
+    } finally {
+      await popular.deleteOne();
+    }
+    await request('DELETE', '/tags/' + commaTag._id, 200, manager);
+    await request('DELETE', '/categories/' + hiddenCategory.data._id, 200, manager);
+  });
+
+  await t.test('concurrent post assignments use one normalized tag', async () => {
+    const category = await Category.findOne({ slug: 'backend' }).orFail();
+    const otherPost = await Post.create({
+      title: 'Concurrent taxonomy fixture', content: 'Content',
+      thumbnail: 'https://example.test/concurrent.png', authorId: other.user._id,
+      categoryId: category._id,
+    });
+    try {
+      const results = await Promise.all([
+        request('PUT', '/posts/' + postId, [200, 409], { ...author, body: { tags: ['Concurrent Tag'] } }),
+        request('PUT', '/posts/' + otherPost._id, [200, 409], { ...other, body: { tags: [' concurrent   TAG '] } }),
+      ]);
+      assert.ok(results.some(result => result.success));
+      const retried = await request('PUT', '/posts/' + otherPost._id, 200, {
+        ...other, body: { tags: ['CONCURRENT TAG'] },
+      });
+      const records = await Tag.find({ nameKey: 'concurrent tag' });
+      assert.equal(records.length, 1);
+      assert.deepEqual(retried.data.tagsId, [String(records[0]._id)]);
+    } finally {
+      await otherPost.deleteOne();
+      await request('PUT', '/posts/' + postId, 200, { ...author, body: { tags: [] } });
+      await Tag.deleteOne({ nameKey: 'concurrent tag' });
+    }
+  });
+
+  await t.test('tag migration preserves IDs and refuses normalized collisions before writing', async () => {
+    const legacy = await Tag.collection.insertOne({ name: '  Legacy   Café  ', slug: 'legacy-cafe' });
+    const duplicate = await Tag.collection.insertOne({ name: 'LEGACY CAFE\u0301', slug: 'legacy-cafe-alt' });
+    await assert.rejects(migrateTagKeys(mongoose.connection.db!), /Resolve duplicate taxonomy IDs/);
+    assert.equal((await Tag.collection.findOne({ _id: legacy.insertedId }))?.nameKey, undefined);
+    await Tag.collection.deleteOne({ _id: duplicate.insertedId });
+    await migrateTagKeys(mongoose.connection.db!);
+    assert.equal((await Tag.collection.findOne({ _id: legacy.insertedId }))?.nameKey, 'legacy café');
+    await Tag.collection.deleteOne({ _id: legacy.insertedId });
+  });
+
   await t.test('post thumbnail lifecycle retains replaced images and tracks abandoned uploads', async () => {
     const invalidCreate = image('thumbnail');
     invalidCreate.append('title', 'Incomplete');
@@ -344,7 +439,7 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     const before = (await request('GET', '/posts/' + postId, 200, author)).data.thumbnail;
     const invalidUpdate = image('thumbnail');
     invalidUpdate.append('categoryId', 'not-an-object-id');
-    await request('PUT', '/posts/' + postId, 500, { ...author, body: invalidUpdate });
+    await request('PUT', '/posts/' + postId, 400, { ...author, body: invalidUpdate });
     const failedUpdateUpload = uploaded.at(-1);
     assert.ok(failedUpdateUpload);
     assert.equal((await Media.findOne({ publicId: failedUpdateUpload.public_id }))?.state, 'pending');
