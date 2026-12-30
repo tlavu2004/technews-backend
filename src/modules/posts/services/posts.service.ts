@@ -6,10 +6,11 @@ import Post, { publicPostFilter } from "../models/post.model.js";
 import User from '../../users/models/user.model.js';
 import Comment from "../../comments/models/comment.model.js";
 import mongoose from 'mongoose';
-import Tag from "../../tags/models/tag.model.js"; // Ensure Tag model is imported
 import Media from '../../media/models/avatar-upload.model.js';
 import { syncPostImages } from '../../media/services/media-lifecycle.js';
-import Category from '../../categories/models/category.model.js';
+
+import { attachCategory, attachTags } from '../../taxonomy/post-taxonomy.js';
+import { TaxonomyError, taxonomyConflict } from '../../taxonomy/names.js';
 
 const reviewerRoles = ['ADMIN', 'MANAGER'];
 const editorialFields = ['title', 'content', 'thumbnail', 'thumbnailPublicId', 'categoryId', 'tagsId'] as const;
@@ -54,8 +55,8 @@ export class PostsService {
       _id: id, isDeleted: { $ne: true }, ...(reviewer ? {} : { authorId: user._id }),
     }).select('+revision')
       .populate('authorId', 'username profile isBanned')
-      .populate('categoryId', 'name slug').populate('tagsId', 'name slug')
-      .populate('revision.categoryId', 'name slug').populate('revision.tagsId', 'name slug');
+      .populate('categoryId', 'name slug isActive').populate('tagsId', 'name slug isActive')
+      .populate('revision.categoryId', 'name slug isActive').populate('revision.tagsId', 'name slug isActive');
     if (!post) return reply(404, { success: false, message: 'Post not found' });
     return reply(200, { success: true, data: this.workingCopy(post, user, reviewer && Boolean(await this.otherReviewer(user))) });
   }
@@ -176,10 +177,10 @@ export class PostsService {
                                 .limit(cursorMode ? size + 1 : size)
                                 .sort(cursorMode ? { createdAt: sortType, _id: sortType } : { [sortField]: sortType, _id: sortType })
                                 .populate('authorId', 'username profile isBanned')
-                                .populate('categoryId', 'name slug')
-                                .populate('tagsId', 'name slug');
+                                .populate('categoryId', 'name slug isActive')
+                                .populate('tagsId', 'name slug isActive');
         if (workingCopies) {
-            postsQuery.select('+revision').populate('revision.categoryId', 'name slug').populate('revision.tagsId', 'name slug');
+            postsQuery.select('+revision').populate('revision.categoryId', 'name slug isActive').populate('revision.tagsId', 'name slug isActive');
         }
         const posts = await postsQuery;
         if (cursorMode) {
@@ -214,8 +215,8 @@ export class PostsService {
     try {
         const post = await Post.findOne({ _id: id, ...this.readablePosts(user) })
                                .populate('authorId', 'username profile isBanned')
-                               .populate('categoryId', 'name slug')
-                               .populate('tagsId', 'name slug');
+                               .populate('categoryId', 'name slug isActive')
+                               .populate('tagsId', 'name slug isActive');
         if (!post) {
             return reply(404, { success: false, message: 'Post not found' });
         }
@@ -254,25 +255,8 @@ export class PostsService {
             return reply(400, { success: false, message: 'Please enter all fields' });
         }
 
-        // Check if category exists
-        const category = await Category.findById(categoryId).session(session);
-        if (!category) {
-            await session.abortTransaction();
-            return reply(400, { success: false, message: 'Invalid category ID' });
-        }
-
-        const tagIds = [];
-        // Ensure tags is an array of strings, remove extraneous characters, and filter out empty strings
-        const tagArray = Array.isArray(tags) ? tags : tags.replace(/[\[\]"]/g, '').split(',').map(tag => tag.trim()).filter(tag => tag);
-
-        for (const tagName of tagArray) {
-            let tag = await Tag.findOne({ name: tagName }).session(session);
-            if (!tag) {
-                tag = new Tag({ name: tagName, slug: tagName.toLowerCase().replace(/ /g, '-') });
-                await tag.save({ session });
-            }
-            tagIds.push(tag._id);
-        }
+        await attachCategory(categoryId, session);
+        const tagIds = await attachTags(tags, session);
 
         // Create post
         const newPost = new Post({
@@ -296,6 +280,8 @@ export class PostsService {
         uncertainCommit = error instanceof mongoose.mongo.MongoError && error.hasErrorLabel('UnknownTransactionCommitResult');
         if (session?.inTransaction()) await session.abortTransaction();
 
+        if (error instanceof TaxonomyError) return reply(error.status, { success: false, message: error.message });
+        if (taxonomyConflict(error)) return reply(409, { success: false, message: 'Taxonomy changed. Please retry.' });
         console.error(error);
         return reply(500, { success: false, message: error.message });
     } finally {
@@ -330,22 +316,6 @@ export class PostsService {
     try {
         session = await mongoose.startSession();
         session.startTransaction();
-        // Check and add new tags if they are not available
-        const requestedTags = tags ?? [];
-        const tagIds = [];
-        // Ensure tags is an array of strings, remove extraneous characters, and filter out empty strings
-        const tagArray = Array.isArray(requestedTags) ? requestedTags : requestedTags.replace(/[\[\]"]/g, '').split(',').map(tag => tag.trim()).filter(tag => tag);
-
-        for (const tagName of tagArray) {
-            let tag = await Tag.findOne({ name: tagName }).session(session);
-            if (!tag) {
-                tag = new Tag({ name: tagName, slug: tagName.toLowerCase().replace(/ /g, '-') });
-                await tag.save({ session });
-            }
-            tagIds.push(tag._id);
-        }
-        if (tags !== undefined) post.tagsId = tagIds;
-
         const filter = { _id: id, isDeleted: { $ne: true }, ...(user.role === 'USER' ? { authorId: user._id } : {}) };
         const current = await Post.findOne(filter).select('+thumbnailPublicId +revision').session(session);
         if (!current) {
@@ -359,8 +329,11 @@ export class PostsService {
             return reply(409, { success: false, message: 'The working copy changed. Reload before saving.' });
         }
 
+        const source = current.revision ?? current;
+        await attachCategory(categoryId === undefined ? String(source.categoryId) : categoryId, session, source.categoryId);
+        if (tags !== undefined) post.tagsId = await attachTags(tags, session, source.tagsId);
+
         if (current.status === 'APPROVED') {
-            const source = current.revision ?? current;
             const changed = editorialFields.some(field => post[field] !== undefined &&
                 JSON.stringify(post[field]) !== JSON.stringify(source[field])) || Boolean(file);
             if (!changed) {
@@ -419,6 +392,8 @@ export class PostsService {
         uncertainCommit = error instanceof mongoose.mongo.MongoError && error.hasErrorLabel('UnknownTransactionCommitResult');
         if (session?.inTransaction()) await session.abortTransaction();
 
+        if (error instanceof TaxonomyError) return reply(error.status, { success: false, message: error.message });
+        if (taxonomyConflict(error)) return reply(409, { success: false, message: 'Taxonomy changed. Please retry.' });
         console.error(error);
         return reply(500, { success: false, message: error.message });
     } finally {

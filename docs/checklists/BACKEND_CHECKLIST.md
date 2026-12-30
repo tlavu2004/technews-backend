@@ -144,3 +144,10 @@ Edge với form React và API, popup, vùng nhập CKEditor giả lập đã ki�
 3. Chạy `npm run build` và `npm test` ở BE, `npm run typecheck`, `npm run lint` và `npm run build` ở FE. Smoke test luồng ảnh hưởng và kiểm tra thay đổi UI trên trình duyệt. Ghi môi trường, dữ liệu thử, dịch vụ thật hoặc giả lập. Chỉ tick mục đã xác minh.
 4. Commit theo Conventional Commits, ký GPG và xác minh chữ ký trước khi push. Mở PR ở trạng thái Ready for review vào `main` với phần tóm tắt bằng tiếng Anh, liên kết hai PR nếu có. Gửi link, phần cần review, cách test thủ công, kết quả xác minh và phần còn mở.
 5. Chờ xác nhận merge và kiểm tra HEAD trùng commit đã review. Merge BE trước nếu FE phụ thuộc BE. Dùng merge commit để giữ commit đã ký. Sau merge, về `main`, pull fast-forward, xác nhận commit PR đã vào `main`, xóa đúng nhánh đã merge ở local và remote, chạy `git fetch --prune origin`, kiểm tra working tree sạch và `main` đồng bộ. Chờ chốt ưu tiên tiếp theo.
+
+### 4.1 Taxonomy discovery
+
+- [x] Validate taxonomy writes and post assignments, preserve legacy references, and migrate normalized tag keys.
+- [x] Expose public taxonomy popularity, protect management reads and writes, and reject deletion while referenced.
+
+Verified with the Phase 1 HTTP suite on an isolated MongoDB replica-set database. Coverage includes multipart tag names, Unicode collisions, concurrent assignment, disabled references, catalogue permissions, public counts, and migration preflight.

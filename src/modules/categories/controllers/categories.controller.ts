@@ -15,6 +15,12 @@ export class CategoriesController {
     return sendResult(response, await this.service.getCategories());
   }
 
+  @Get('manage')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  async getManagedCategories(@Res({ passthrough: true }) response: Response) {
+    return sendResult(response, await this.service.getCategories(true));
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async createCategory(

@@ -15,6 +15,12 @@ export class TagsController {
     return sendResult(response, await this.service.getTags());
   }
 
+  @Get('manage')
+  @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
+  async getManagedTags(@Res({ passthrough: true }) response: Response) {
+    return sendResult(response, await this.service.getTags(true));
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, AdminOrManagerGuard)
   async createTag(
