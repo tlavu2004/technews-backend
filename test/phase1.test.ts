@@ -704,6 +704,28 @@ test('Phase 1 HTTP contract against local MongoDB', async (t) => {
     assert.equal(afterUnfollow[0]._id, inbox[0]._id);
   });
 
+  await t.test('only admins can permanently clear older media settings changes', async () => {
+    const settings = '/users/media/settings';
+    const history = settings + '/history';
+    await request('DELETE', history, 401);
+    await request('DELETE', history, 403, author);
+    await request('DELETE', history, 403, manager);
+
+    const empty = await request('DELETE', history, 200, admin);
+    assert.deepEqual(empty.data, { retentionDays: 30, history: [] });
+    const first = await request('PATCH', settings, 200, { ...admin, body: { retentionDays: 31 } });
+    assert.equal(first.data.history.length, 1);
+    assert.deepEqual((await request('DELETE', history, 200, admin)).data, first.data);
+
+    await request('PATCH', settings, 200, { ...admin, body: { retentionDays: 32 } });
+    const before = await request('PATCH', settings, 200, { ...admin, body: { retentionDays: 33 } });
+    assert.equal(before.data.history.length, 3);
+    const expected = { retentionDays: 33, history: before.data.history.slice(-1) };
+    assert.deepEqual((await request('DELETE', history, 200, admin)).data, expected);
+    assert.deepEqual((await request('GET', settings, 200, admin)).data, expected);
+    assert.deepEqual((await request('DELETE', history, 200, admin)).data, expected);
+  });
+
   await t.test('administration is restricted to ADMIN and users own their profiles', async () => {
     const otherPath = '/users/' + other.user._id;
     await request('PUT', otherPath, 403, { ...author, body: { username: 'reader' } });

@@ -42,6 +42,13 @@ export class UsersController {
     return sendResult(response, await this.avatars.updateSettings(body, user));
   }
 
+  @Delete('media/settings/history')
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  async clearMediaSettingsHistory(@Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    return sendResult(response, await this.avatars.clearSettingsHistory());
+  }
+
   @Post('avatar/upload-signature')
   @UseGuards(JwtAuthGuard)
   async signAvatarUpload(
