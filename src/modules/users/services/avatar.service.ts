@@ -201,6 +201,13 @@ export class AvatarService implements OnModuleInit, OnModuleDestroy {
     } });
   }
 
+  async clearSettingsHistory() {
+    await MediaSettings.updateOne({ _id: 'media', 'history.1': { $exists: true } }, [
+      { $set: { history: { $slice: ['$history', -1] } } },
+    ]);
+    return this.settings();
+  }
+
   async updateSettings(body: InputBody, user: AuthenticatedUser) {
     const days = body.retentionDays;
     if (!Number.isInteger(days) || days < 1 || days > 365) {

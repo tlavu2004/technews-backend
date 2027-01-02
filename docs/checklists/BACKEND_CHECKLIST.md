@@ -57,7 +57,6 @@ Check an item after its acceptance criteria have been verified. Leave planned or
 
 - [x] Move TechNews routes to `/api/v1`, retire the legacy `/api` prefix, and document the compatibility policy and coordinated cutover. Local build and all 11 HTTP regression tests passed, including v1 public reads, authentication, SSE, avatar request validation, and legacy 404 responses. The paired frontend API client smoke test also passed against local NestJS and MongoDB. [Migration guide](../migrations/NESTJS_BACKEND.md#endpoint-inventory) · [PR #19](https://github.com/tlavu2004/technews-backend/pull/19)
 - [x] Organize NestJS features under `src/modules/`. Keep each `*.module.ts` at the feature root and group its other files in role-specific directories, including `controllers/`, `services/`, and `models/`. Shared image handling lives in `src/modules/media/`; HTTP helpers and guards remain in `src/common/`. The refactor preserves the `/api/v1` contract, schemas, and migration tooling. Backend build and all 11 local MongoDB HTTP regression tests passed.
-- [ ] Deferred beyond handoff 2. Define a graph use case and qualify Neo4j in a separate change with its own data model, contract, and tests.
 
 ## Step 5 · Backlog sau MVP
 
@@ -76,9 +75,9 @@ Mốc bàn giao local là BE #21 và FE #16. Nghiệm thu signed avatar trên de
 3. Moderation notifications.
 4. Notification deletion and retention.
 5. Pagination for moderation and media histories.
-6. GraphQL News Feed with DataLoader, rồi GraphQL Post Detail and Comments.
-7. Elasticsearch post search, sau khi chốt chỉ mục và luồng đồng bộ.
-8. Graph recommendations, Vote reputation, Community editing, Concurrent redemption và Idempotent crawler workers, mỗi mục chờ chốt nghiệp vụ trước khi mở PR.
+6. Tạm hoãn GraphQL và DataLoader. Xem backlog kỹ thuật để biết điều kiện đánh giá lại.
+7. Elasticsearch phục vụ tìm kiếm bài viết theo từ khóa.
+8. Ưu tiên Community editing (8.1), sau đó Personalized recommendations (8.2) và Vote reputation (8.3).
 
 
 ### Sau cặp PR đầu tiên
@@ -129,13 +128,41 @@ Edge với form React và API, popup, vùng nhập CKEditor giả lập đã ki�
 - [ ] Thông báo kiểm duyệt. Chốt người nhận, lý do được hiển thị và đích đến cho duyệt, từ chối và ẩn trước khi thêm sự kiện. Kiểm tra từng chuyển trạng thái và quyền xem đích đến.
 - [ ] Xóa thông báo. Inbox hiện đọc theo người nhận, có API đánh dấu đã đọc và đếm chưa đọc. Chốt xóa từng mục, hàng loạt hoặc retention, khi nào xóa cứng và tác động lên badge. Kiểm tra cách ly người nhận và số chưa đọc.
 - [ ] Danh sách dài. Đo kích thước moderation history, avatar library và lịch sử Media settings trước khi chốt endpoint nào cần phân trang. Kiểm tra qua nhiều trang và sau thao tác thay đổi dữ liệu.
-- [ ] GraphQL và DataLoader. Đo số query MongoDB trên hai luồng News Feed và chi tiết bài + bình luận trước khi thiết kế chuyển đổi. REST hiện dùng Mongoose populate. Xác minh vị trí N+1 bằng số đo, so sánh số query trước/sau trên cùng dữ liệu và kiểm tra quyền, lọc, phân trang tương đương.
 - [ ] Elasticsearch. Chốt tập dữ liệu và cơ chế đồng bộ khi duyệt, thay revision, ẩn, xóa. Kiểm tra tìm mờ, đồng nghĩa, highlight và bộ lọc với dữ liệu kiểm thử, kể cả bài bị loại khỏi chỉ mục công khai.
-- [ ] Neo4j. Chờ chốt nghiệp vụ và API. Ứng viên là gợi ý từ follow và chủ đề. Chốt dữ liệu, đồng bộ và giả thuyết cần kiểm chứng.
-- [ ] Transaction cho Upvote và Reputation. Vote hiện cập nhật tài liệu Post. Chốt cộng/trừ điểm khi vote, đổi vote hoặc bỏ vote. Kiểm tra request đồng thời và rollback vote cùng điểm.
-- [ ] Optimistic concurrency. Chọn bài viết, Wiki hoặc Tag cho chỉnh sửa cộng đồng. Luồng chỉnh sửa bài đã có `editRevisionId`. Chốt cơ chế phát hiện và xử lý xung đột, kiểm tra hai phiên sửa đồng thời.
-- [ ] Pessimistic concurrency. Chọn đổi thưởng hoặc giới hạn tương tác, chốt bất biến rồi chọn cơ chế kiểm soát ghi phù hợp với datastore. Kiểm tra nhiều request đồng thời.
-- [ ] Worker crawl tin. Chốt khóa định danh bài, chống trùng khi retry, phân công worker và phục hồi khi worker dừng giữa chừng. Kiểm tra retry, nhiều worker và tiếp quản việc dang dở.
+
+#### 8.1 Community editing
+
+- [ ] Tận dụng luồng revision và `editRevisionId`. Gắn mỗi đề xuất với phiên bản công khai mà người đề xuất đã đọc. Chốt quyền gửi, xem khác biệt và duyệt đề xuất.
+- [ ] Tạo hai đề xuất từ cùng một phiên bản. Khi duyệt, kiểm tra phiên bản gốc và cập nhật bài trong cùng thao tác nguyên tử. Sau khi duyệt đề xuất đầu, lần duyệt thứ hai phải báo xung đột và giữ nguyên bài đã duyệt. Cho người đề xuất xem khác biệt với bản công khai mới nhất và gửi lại trên bản đó.
+
+#### 8.2 Personalized recommendations
+
+- [ ] Dùng MongoDB và REST để gợi ý bài công khai theo tác giả đang follow, tag quan tâm và độ mới. Dùng feed theo thời gian làm mốc đối chiếu và trả về feed này khi người đọc chưa đủ tín hiệu. Kiểm tra quyền hiển thị ở cả hai luồng.
+- [ ] Chỉ đánh giá Neo4j khi có truy vấn nhiều bước cụ thể và benchmark so sánh với MongoDB trên cùng dữ liệu. Gợi ý cá nhân hóa dựa trên người đọc. “Bài viết liên quan” ở trang chi tiết dựa trên bài đang xem.
+
+#### 8.3 Vote reputation
+
+- [ ] Vote hiện cập nhật tài liệu Post. Chốt mức cộng và hoàn điểm tác giả khi vote, đổi vote hoặc bỏ vote. Cập nhật phiếu và điểm trong cùng transaction. Thử các request đồng thời và gây lỗi giữa hai lần ghi để xác minh rollback giữ điểm khớp với phiếu.
+
+#### Mở rộng
+
+MailBoard đã có tóm tắt bằng LLM và tìm kiếm ngữ nghĩa bằng embedding. TechNews ưu tiên xử lý xung đột phiên bản, cá nhân hóa và giữ dữ liệu nhất quán trước khi mở rộng AI Publishing.
+
+- [ ] AI Publishing. Ưu tiên TL;DR chạy nền cho đúng phiên bản đã duyệt. Kiểm tra lại phiên bản trước khi ghi và bỏ kết quả cũ nếu bài đã đổi phiên bản hoặc không còn công khai.
+- [ ] Gợi ý tiêu đề và tag khi tác giả chủ động yêu cầu. Chỉ áp dụng phần tác giả xác nhận.
+- [ ] Bài viết liên quan. Bắt đầu bằng tag và chuyên mục của bài đang xem. Chỉ thử embedding khi có bộ dữ liệu đối chiếu với cách xếp hạng này.
+- [ ] Chia sẻ link. Chốt URL công khai và quyền truy cập bài khi mở link.
+
+#### Backlog kỹ thuật
+
+- [ ] GraphQL và DataLoader. Đo số request, kích thước phản hồi hoặc số truy vấn MongoDB của REST dùng Mongoose populate trên Feed, chi tiết bài và bình luận. Chỉ đánh giá lại khi xác định được vấn đề cụ thể. So sánh trên cùng dữ liệu, giữ tương đương quyền, lọc và phân trang.
+
+#### Chờ chốt nghiệp vụ
+
+
+
+- [ ] Concurrent redemption. Chốt quy tắc đổi thưởng và bất biến cần giữ trước khi chọn cơ chế kiểm soát ghi. Kiểm tra nhiều yêu cầu đồng thời.
+- [ ] Idempotent crawler workers. Chốt khóa định danh bài và cách phân công worker. Kiểm tra chống trùng khi retry, nhiều worker cùng xử lý và tiếp quản khi worker dừng giữa chừng.
 
 ### Quy trình cho từng đợt triển khai
 
